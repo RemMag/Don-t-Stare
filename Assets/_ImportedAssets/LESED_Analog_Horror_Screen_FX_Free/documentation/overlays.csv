@@ -1,0 +1,5 @@
+overlay,frames,fps,loop,seconds,opaque,description
+rec_hud,24,12,True,2.0,False,"Camcorder recording: blinking REC dot, low battery, SP, date, time, corners"
+static_light,8,12,True,0.67,False,Sparse grain and dropout dashes on top of the game
+scanlines,1,1,False,1.0,False,"CRT scanlines, every other row darkened"
+vignette,1,1,False,1.0,False,Dark edges in stepped pixel bands
