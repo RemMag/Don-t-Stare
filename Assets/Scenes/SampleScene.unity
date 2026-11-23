@@ -800,6 +800,7 @@ MonoBehaviour:
   inputActions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   actionMapName: Player
   lookActionName: Look
+  flashlightActionName: Flashlight
   eyeHeight: 1.6
   crouchedEyeHeight: 1.05
   eyeHeightTransitionSpeed: 8
@@ -807,10 +808,13 @@ MonoBehaviour:
   maxLookAngle: 85
   lockCursor: 1
   flashlightStartsOn: 1
+  flashlightLocalPosition: {x: 0, y: -0.08, z: 0.12}
   flashlightIntensity: 15
   flashlightRange: 30
   flashlightSpotAngle: 65
+  flashlightInnerAngleRatio: 0.55
   flashlightColor: {r: 1, g: 0.88, b: 0.72, a: 1}
+  flashlightShadows: 2
   flashlightBatteryLifeSeconds: 240
   lowBatteryThreshold: 0.14
   lowBatteryIntensityMultiplier: 0.75
@@ -1488,7 +1492,12 @@ MonoBehaviour:
   staminaRegenerationDelay: 0.75
   gravity: -20
   footstepInterval: 0.42
+  crouchedFootstepIntervalMultiplier: 1.35
   fallRecoveryHeight: 8
+  floorProbeStartHeight: 5
+  floorProbeDistance: 12
+  surfaceProbeHeight: 0.28
+  surfaceProbeDistance: 0.75
 --- !u!143 &548955591
 CharacterController:
   m_ObjectHideFlags: 0
@@ -2546,6 +2555,7 @@ MonoBehaviour:
   resetEffectLifetime: 3
   respawnProtectionDuration: 3
   respawnSafetyRadius: 10
+  startingCheckpointName: Starting Area
 --- !u!1 &1045944006
 GameObject:
   m_ObjectHideFlags: 0

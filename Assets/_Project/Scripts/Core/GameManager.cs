@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 /// <summary>Owns the current gameplay state and basic pause/restart actions.</summary>
@@ -26,6 +25,9 @@ public sealed class GameManager : MonoBehaviour
     [Header("Respawn Recovery")]
     [SerializeField, Min(0f)] private float respawnProtectionDuration = 3f;
     [SerializeField, Min(1f)] private float respawnSafetyRadius = 10f;
+
+    [Header("Level Defaults")]
+    [SerializeField] private string startingCheckpointName = "Starting Area";
 
     public static GameManager Instance { get; private set; }
 
@@ -53,7 +55,6 @@ public sealed class GameManager : MonoBehaviour
     private Vector3 respawnSafetyCenter;
     private PlayerController respawnProtectedPlayer;
     private bool hasRespawnSafetyZone;
-    private GameUIController gameUIController;
 
     private void Awake()
     {
@@ -66,27 +67,7 @@ public sealed class GameManager : MonoBehaviour
 
         Instance = this;
         Time.timeScale = 1f;
-        CurrentCheckpointName = "Starting Area";
-    }
-
-    private void Start()
-    {
-        gameUIController = FindFirstObjectByType<GameUIController>();
-    }
-
-    private void Update()
-    {
-        if (CurrentState != GameState.Resetting && CurrentState != GameState.LevelComplete &&
-            CurrentState != GameState.GameOver &&
-            Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            if (gameUIController == null)
-                gameUIController = FindFirstObjectByType<GameUIController>();
-            if (gameUIController != null && gameUIController.TryHandleEscapeInput())
-                return;
-
-            SetPaused(CurrentState != GameState.Paused);
-        }
+        CurrentCheckpointName = GetStartingCheckpointName();
     }
 
     /// <summary>Pauses or resumes gameplay. A pause menu can call this later.</summary>
@@ -140,7 +121,7 @@ public sealed class GameManager : MonoBehaviour
         respawnProtectionEndsAt = 0f;
         hasRespawnSafetyZone = false;
         respawnProtectedPlayer = null;
-        CurrentCheckpointName = "Starting Area";
+        CurrentCheckpointName = GetStartingCheckpointName();
         Progress = 0f;
         CheckpointReached?.Invoke(CurrentCheckpointName);
     }
@@ -241,6 +222,13 @@ public sealed class GameManager : MonoBehaviour
         {
             Destroy(effect, resetEffectLifetime);
         }
+    }
+
+    private string GetStartingCheckpointName()
+    {
+        return string.IsNullOrWhiteSpace(startingCheckpointName)
+            ? "Starting Area"
+            : startingCheckpointName.Trim();
     }
 
     private void OnDestroy()

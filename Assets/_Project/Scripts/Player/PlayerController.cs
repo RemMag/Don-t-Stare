@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -29,9 +28,16 @@ public sealed class PlayerController : MonoBehaviour
     [SerializeField, Min(0f)] private float staminaRegenerationDelay = 0.75f;
     [SerializeField] private float gravity = -20f;
     [SerializeField, Min(0.05f)] private float footstepInterval = 0.42f;
+    [SerializeField, Min(1f)] private float crouchedFootstepIntervalMultiplier = 1.35f;
 
     [Header("Fall Recovery")]
     [SerializeField, Min(1f)] private float fallRecoveryHeight = 8f;
+    [SerializeField, Min(0f)] private float floorProbeStartHeight = 5f;
+    [SerializeField, Min(0.1f)] private float floorProbeDistance = 12f;
+
+    [Header("Footstep Surface Detection")]
+    [SerializeField, Min(0f)] private float surfaceProbeHeight = 0.28f;
+    [SerializeField, Min(0.1f)] private float surfaceProbeDistance = 0.75f;
 
     private CharacterController characterController;
     private NoiseEmitter noiseEmitter;
@@ -58,8 +64,6 @@ public sealed class PlayerController : MonoBehaviour
     private float interactingUntil;
     private readonly Collider[] standCheckBuffer = new Collider[12];
 
-    public event Action<Vector3, float> NoiseEmitted;
-
     public float StaminaNormalized => maximumStamina > 0f
         ? Mathf.Clamp01(currentStamina / maximumStamina)
         : 0f;
@@ -74,8 +78,6 @@ public sealed class PlayerController : MonoBehaviour
     {
         characterController = GetComponent<CharacterController>();
         noiseEmitter = GetComponent<NoiseEmitter>();
-        if (noiseEmitter == null) noiseEmitter = gameObject.AddComponent<NoiseEmitter>();
-        if (GetComponent<PlayerVisibility>() == null) gameObject.AddComponent<PlayerVisibility>();
         standingHeight = characterController.height;
         standingCenter = characterController.center;
         checkpointPosition = transform.position;
@@ -194,9 +196,8 @@ public sealed class PlayerController : MonoBehaviour
                     ? Mathf.Clamp(horizontalVelocity.magnitude / movementSpeed, 0.65f, sprintSpeedMultiplier)
                     : 1f;
                 footstepTimer = footstepInterval / relativeSpeed;
-                if (isCrouching) footstepTimer *= 1.35f;
+                if (isCrouching) footstepTimer *= crouchedFootstepIntervalMultiplier;
                 noiseEmitter?.EmitFootstep(IsSprinting, isCrouching);
-                NoiseEmitted?.Invoke(transform.position, isCrouching ? 0.12f : IsSprinting ? 1f : 0.42f);
             }
         }
         else
@@ -215,8 +216,8 @@ public sealed class PlayerController : MonoBehaviour
 
     private AudioManager.FootstepSurface DetectFootstepSurface()
     {
-        Vector3 rayOrigin = transform.position + Vector3.up * 0.28f;
-        if (!Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, 0.75f, ~0,
+        Vector3 rayOrigin = transform.position + Vector3.up * surfaceProbeHeight;
+        if (!Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, surfaceProbeDistance, ~0,
                 QueryTriggerInteraction.Ignore))
         {
             return AudioManager.FootstepSurface.Stone;
@@ -436,8 +437,8 @@ public sealed class PlayerController : MonoBehaviour
     private bool SnapToFloor(ref Vector3 position)
     {
         Physics.SyncTransforms();
-        Vector3 rayOrigin = new Vector3(position.x, position.y + 5f, position.z);
-        if (!Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, 12f,
+        Vector3 rayOrigin = new Vector3(position.x, position.y + floorProbeStartHeight, position.z);
+        if (!Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit hit, floorProbeDistance,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
         {
             return false;

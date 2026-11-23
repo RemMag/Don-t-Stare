@@ -10,6 +10,7 @@ public sealed class CameraController : MonoBehaviour
     [SerializeField] private InputActionAsset inputActions;
     [SerializeField] private string actionMapName = "Player";
     [SerializeField] private string lookActionName = "Look";
+    [SerializeField] private string flashlightActionName = "Flashlight";
     [SerializeField, Min(0f)] private float eyeHeight = 1.6f;
     [SerializeField, Min(0.2f)] private float crouchedEyeHeight = 1.05f;
     [SerializeField, Min(0.1f)] private float eyeHeightTransitionSpeed = 8f;
@@ -19,10 +20,13 @@ public sealed class CameraController : MonoBehaviour
 
     [Header("Flashlight")]
     [SerializeField] private bool flashlightStartsOn = true;
+    [SerializeField] private Vector3 flashlightLocalPosition = new Vector3(0f, -0.08f, 0.12f);
     [SerializeField, Min(0.1f)] private float flashlightIntensity = 15f;
     [SerializeField, Min(1f)] private float flashlightRange = 30f;
     [SerializeField, Range(10f, 100f)] private float flashlightSpotAngle = 65f;
+    [SerializeField, Range(0.1f, 1f)] private float flashlightInnerAngleRatio = 0.55f;
     [SerializeField] private Color flashlightColor = new Color(1f, 0.88f, 0.72f);
+    [SerializeField] private LightShadows flashlightShadows = LightShadows.Soft;
 
     [Header("Flashlight Battery and Low-Battery Flicker")]
     [SerializeField, Min(30f)] private float flashlightBatteryLifeSeconds = 240f;
@@ -35,6 +39,7 @@ public sealed class CameraController : MonoBehaviour
     [SerializeField, Range(0.2f, 0.8f)] private float flickerIntensityMultiplier = 0.55f;
 
     private InputAction lookAction;
+    private InputAction flashlightAction;
     private Light flashlight;
     private float yaw;
     private float pitch;
@@ -63,6 +68,9 @@ public sealed class CameraController : MonoBehaviour
         lookAction = inputActions != null
             ? inputActions.FindActionMap(actionMapName, false)?.FindAction(lookActionName, false)
             : null;
+        flashlightAction = inputActions != null
+            ? inputActions.FindActionMap(actionMapName, false)?.FindAction(flashlightActionName, false)
+            : null;
 
         if (lookAction == null)
         {
@@ -73,6 +81,7 @@ public sealed class CameraController : MonoBehaviour
         }
 
         lookAction.Enable();
+        flashlightAction?.Enable();
     }
 
     private void Start()
@@ -97,8 +106,8 @@ public sealed class CameraController : MonoBehaviour
     {
         bool gameplayActive = GameManager.Instance == null ||
                               GameManager.Instance.CurrentState == GameManager.GameState.Playing;
-        if (gameplayActive && !uiPointerRequested && Keyboard.current != null &&
-            Keyboard.current.fKey.wasPressedThisFrame && flashlight != null)
+        if (gameplayActive && !uiPointerRequested && flashlightAction != null &&
+            flashlightAction.WasPressedThisFrame() && flashlight != null)
         {
             TryToggleFlashlight();
         }
@@ -160,7 +169,7 @@ public sealed class CameraController : MonoBehaviour
     {
         GameObject flashlightObject = new GameObject("Player Flashlight");
         flashlightObject.transform.SetParent(transform, false);
-        flashlightObject.transform.localPosition = new Vector3(0f, -0.08f, 0.12f);
+        flashlightObject.transform.localPosition = flashlightLocalPosition;
         flashlightObject.transform.localRotation = Quaternion.identity;
 
         flashlight = flashlightObject.AddComponent<Light>();
@@ -169,8 +178,8 @@ public sealed class CameraController : MonoBehaviour
         flashlight.intensity = flashlightIntensity;
         flashlight.range = flashlightRange;
         flashlight.spotAngle = flashlightSpotAngle;
-        flashlight.innerSpotAngle = flashlightSpotAngle * 0.55f;
-        flashlight.shadows = LightShadows.Soft;
+        flashlight.innerSpotAngle = flashlightSpotAngle * flashlightInnerAngleRatio;
+        flashlight.shadows = flashlightShadows;
         flashlight.enabled = flashlightStartsOn && batteryRemainingSeconds > 0f;
         nextFlickerTime = Time.time + GetNextFlickerInterval();
     }
@@ -302,6 +311,7 @@ public sealed class CameraController : MonoBehaviour
     private void OnDisable()
     {
         lookAction?.Disable();
+        flashlightAction?.Disable();
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
     }

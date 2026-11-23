@@ -103,9 +103,7 @@ public sealed class HandheldRadar : MonoBehaviour
             return;
         }
 
-        bool radarPressed = (radarAction != null && radarAction.WasPressedThisFrame()) ||
-                           (Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame);
-        if (radarPressed)
+        if (radarAction != null && radarAction.WasPressedThisFrame())
         {
             SetActive(!isActive);
         }
