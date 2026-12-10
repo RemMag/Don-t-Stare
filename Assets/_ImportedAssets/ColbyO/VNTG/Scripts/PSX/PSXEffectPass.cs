@@ -34,8 +34,11 @@ namespace ColbyO.VNTG.PSX
 
         private void OnBeginCameraRendering(ScriptableRenderContext context, Camera camera)
         {
+            if (camera == null || camera.cullingMask == 0) return;
+
             VolumeStack stack = VolumeManager.instance.stack;
             PSXEffectSettings settings = stack.GetComponent<PSXEffectSettings>();
+            if (settings == null) return;
 
             if (camera.cameraType == CameraType.Game || (settings.ShowInSceneView.value && camera.cameraType == CameraType.SceneView))
             {
@@ -123,12 +126,10 @@ namespace ColbyO.VNTG.PSX
             TextureHandle src = resourceData.activeColorTexture;
             TextureDesc dstDesc = renderGraph.GetTextureDesc(src);
             dstDesc.filterMode = FilterMode.Point;
-            dstDesc.width = Screen.width;
-            dstDesc.height = Screen.height;
             dstDesc.name = _passName;
             TextureHandle dst = renderGraph.CreateTexture(dstDesc);
 
-            Vector2 screenParams = new Vector2(Screen.width, Screen.height);
+            Vector2 screenParams = new Vector2(dstDesc.width, dstDesc.height);
 
             using (IRasterRenderGraphBuilder builder = renderGraph.AddRasterRenderPass(_passName, out PassData passData))
             {

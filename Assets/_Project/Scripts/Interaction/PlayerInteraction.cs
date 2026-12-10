@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 /// <summary>Finds interactable objects at the center of the camera and handles the interact action.</summary>
+[DefaultExecutionOrder(-10)]
 [DisallowMultipleComponent]
 public sealed class PlayerInteraction : MonoBehaviour
 {
@@ -16,7 +17,7 @@ public sealed class PlayerInteraction : MonoBehaviour
 
     [Header("Targeting")]
     [SerializeField] private Camera viewCamera;
-    [SerializeField, Min(0.5f)] private float interactionRange = 2.5f;
+    [SerializeField, Min(0.5f)] private float interactionRange = 2.8f;
     [SerializeField] private LayerMask interactionMask = ~0;
 
     private readonly List<MonoBehaviour> parentBehaviours = new List<MonoBehaviour>(8);
@@ -24,6 +25,10 @@ public sealed class PlayerInteraction : MonoBehaviour
     private IInteractable currentTarget;
     private PlayerController playerController;
     private GameUIController gameUI;
+    private int lastConsumedInteractFrame = -1;
+
+    /// <summary>True when looking at an interactable or on the exact frame an interaction occurred.</summary>
+    public bool ShouldSuppressSecondaryUse => currentTarget != null || lastConsumedInteractFrame == Time.frameCount;
 
     private void Awake()
     {
@@ -70,6 +75,7 @@ public sealed class PlayerInteraction : MonoBehaviour
         if (currentTarget != null && interactAction != null && interactAction.WasPressedThisFrame())
         {
             IInteractable target = currentTarget;
+            lastConsumedInteractFrame = Time.frameCount;
             playerController.MarkInteracting();
             playerController.NoiseEmitter?.EmitNoise(interactionNoiseIntensity);
             target.Interact(playerController);

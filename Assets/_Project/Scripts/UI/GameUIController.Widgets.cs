@@ -11,6 +11,7 @@ using HeyHeyThere.PSXHorrorUIFree;
 
 public sealed partial class GameUIController
 {
+    /// <summary>Creates the root screen-space canvas and configures its reference resolution.</summary>
     private void CreateCanvas()
     {
         GameObject canvasObject = new GameObject(
@@ -24,13 +25,13 @@ public sealed partial class GameUIController
         canvas = canvasObject.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.pixelPerfect = true;
-        canvas.sortingOrder = 20;
+        canvas.sortingOrder = canvasSortingOrder;
 
         CanvasScaler scaler = canvasObject.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.referenceResolution = canvasReferenceResolution;
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = canvasWidthHeightMatch;
         scaler.referencePixelsPerUnit = 100f;
 
         if (psxUiTheme != null && !FreePsxUiEnabled)
@@ -41,6 +42,7 @@ public sealed partial class GameUIController
         }
     }
 
+    /// <summary>Ensures the scene has an EventSystem using Unity's Input System UI module.</summary>
     private static void EnsureEventSystem()
     {
         EventSystem eventSystem = Object.FindFirstObjectByType<EventSystem>();
@@ -67,6 +69,7 @@ public sealed partial class GameUIController
         inputModule.AssignDefaultActions();
     }
 
+    /// <summary>Creates a full-screen panel with the selected theme's background.</summary>
     private GameObject CreatePanel(string panelName)
     {
         RectTransform panelRect = MakeThemeRect("Panel", canvas.transform);
@@ -83,6 +86,7 @@ public sealed partial class GameUIController
         return panel;
     }
 
+    /// <summary>Creates a themed prefab by name, falling back to a plain UI rectangle.</summary>
     private RectTransform MakeThemeRect(string prefabName, Transform parent)
     {
         if (FreePsxUiEnabled)
@@ -95,6 +99,7 @@ public sealed partial class GameUIController
         return CreateRect(prefabName, parent).GetComponent<RectTransform>();
     }
 
+    /// <summary>Places a full-screen imported texture behind controls in a panel.</summary>
     private RectTransform CreateFreePsxBackdrop(Transform panel, Texture2D texture)
     {
         Image panelImage = panel.GetComponent<Image>();
@@ -120,6 +125,7 @@ public sealed partial class GameUIController
         return frame;
     }
 
+    /// <summary>Creates an invisible clickable region positioned over a button in imported artwork.</summary>
     private Button CreateFreePsxHotspot(Transform parent, string label, Vector2 centerFromTop,
         Vector2 sizeNormalized, UnityEngine.Events.UnityAction action)
     {
@@ -149,11 +155,15 @@ public sealed partial class GameUIController
         colors.pressedColor = new Color(0.92f, 0.18f, 0.08f, 0.48f);
         colors.selectedColor = colors.highlightedColor;
         button.colors = colors;
-        button.onClick.AddListener(action);
+        if (action != null)
+        {
+            button.onClick.AddListener(action);
+        }
         button.navigation = new Navigation { mode = Navigation.Mode.Automatic };
         return button;
     }
 
+    /// <summary>Creates a visible button over imported artwork at the requested anchor.</summary>
     private Button CreateFreePsxActionButton(Transform parent, string label, Vector2 anchor,
         Vector2 size, UnityEngine.Events.UnityAction action)
     {
@@ -175,6 +185,7 @@ public sealed partial class GameUIController
         return button;
     }
 
+    /// <summary>Creates text over imported artwork and positions it by normalized canvas anchors.</summary>
     private TMP_Text CreateFreePsxAnchoredLabel(Transform parent, string objectName, string value,
         Vector2 anchor, Vector2 size, float fontSize, TextAlignmentOptions alignment = TextAlignmentOptions.Left,
         Color? color = null)
@@ -189,6 +200,7 @@ public sealed partial class GameUIController
         return text;
     }
 
+    /// <summary>Creates a positioned image for a panel that uses imported UI artwork.</summary>
     private RectTransform CreateFreePsxPanelArt(Transform parent, string objectName, Texture2D texture,
         Vector2 anchorMin, Vector2 anchorMax)
     {
@@ -209,6 +221,7 @@ public sealed partial class GameUIController
         return rect;
     }
 
+    /// <summary>Creates a themed prefab instance or a plain rectangle for imported-art controls.</summary>
     private RectTransform CreateFreePsxRect(string objectName, Transform parent)
     {
         RectTransform rect = CreateRect(objectName, parent).GetComponent<RectTransform>();
@@ -266,6 +279,7 @@ public sealed partial class GameUIController
         return rect;
     }
 
+    /// <summary>Returns a sprite from the selected theme when that sprite is available.</summary>
     private Sprite GetThemeSprite(string prefabName)
     {
         if (FreePsxUiEnabled) return null;
@@ -274,6 +288,7 @@ public sealed partial class GameUIController
         return image != null ? image.sprite : null;
     }
 
+    /// <summary>Finds a matching sprite in the assigned UI sprite list.</summary>
     private Sprite FindUiSprite(string spriteName, bool preferLarge = false)
     {
         if (FreePsxUiEnabled) return null;
@@ -288,10 +303,7 @@ public sealed partial class GameUIController
         return fallback;
     }
 
-    private float UiCoordinateScale => 1f;
-
-    private float ScaleUi(float value) => value;
-
+    /// <summary>Creates a UI GameObject with a RectTransform under the supplied parent.</summary>
     private static GameObject CreateRect(string objectName, Transform parent)
     {
         GameObject gameObject = new GameObject(objectName, typeof(RectTransform));
@@ -299,6 +311,7 @@ public sealed partial class GameUIController
         return gameObject;
     }
 
+    /// <summary>Anchors a rectangle to all four edges of its parent with zero offsets.</summary>
     private static void StretchToParent(RectTransform rectTransform)
     {
         rectTransform.anchorMin = Vector2.zero;
@@ -307,6 +320,7 @@ public sealed partial class GameUIController
         rectTransform.offsetMax = Vector2.zero;
     }
 
+    /// <summary>Creates a menu card with a vertical layout and the requested dimensions.</summary>
     private RectTransform CreateCard(Transform parent, float width, float height, bool fullScreen = false)
     {
         RectTransform rect = MakeThemeRect("Window", parent);
@@ -330,7 +344,7 @@ public sealed partial class GameUIController
         {
             rect.anchorMin = new Vector2(0.5f, 0.5f);
             rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(ScaleUi(width), ScaleUi(height));
+            rect.sizeDelta = new Vector2(width, height);
         }
 
         LayoutElement cardLayout = rect.GetComponent<LayoutElement>();
@@ -346,9 +360,9 @@ public sealed partial class GameUIController
         }
         if (layout != null)
         {
-            layout.padding = new RectOffset(Mathf.RoundToInt(ScaleUi(34f)), Mathf.RoundToInt(ScaleUi(34f)),
-                Mathf.RoundToInt(ScaleUi(30f)), Mathf.RoundToInt(ScaleUi(30f)));
-            layout.spacing = ScaleUi(10f);
+            layout.padding = new RectOffset(Mathf.RoundToInt(34f), Mathf.RoundToInt(34f),
+                Mathf.RoundToInt(30f), Mathf.RoundToInt(30f));
+            layout.spacing = 10f;
             layout.childAlignment = TextAnchor.MiddleCenter;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
@@ -363,8 +377,8 @@ public sealed partial class GameUIController
             titleRect.anchorMin = new Vector2(0f, 1f);
             titleRect.anchorMax = new Vector2(1f, 1f);
             titleRect.pivot = new Vector2(0.5f, 1f);
-            titleRect.anchoredPosition = new Vector2(0f, -ScaleUi(4f));
-            titleRect.sizeDelta = new Vector2(-ScaleUi(18f), ScaleUi(28f));
+            titleRect.anchoredPosition = new Vector2(0f, -4f);
+            titleRect.sizeDelta = new Vector2(-18f, 28f);
 
             LayoutElement titleLayout = titleRect.GetComponent<LayoutElement>();
             if (titleLayout == null) titleLayout = titleRect.gameObject.AddComponent<LayoutElement>();
@@ -390,12 +404,13 @@ public sealed partial class GameUIController
                 textRect.offsetMin = Vector2.zero;
                 textRect.offsetMax = Vector2.zero;
                 titleText.alignment = TextAlignmentOptions.Center;
-                titleText.fontSize = Mathf.Max(14f, 16f * UiCoordinateScale);
+                titleText.fontSize = 16f;
             }
         }
         return rect;
     }
 
+    /// <summary>Creates a themed text label and applies its content, size, alignment, and color.</summary>
     private TMP_Text CreateLabel(
         Transform parent,
         string label,
@@ -422,7 +437,7 @@ public sealed partial class GameUIController
             text.text = label;
         }
         text.text = label;
-        text.fontSize = Mathf.Max(12f, fontSize * UiCoordinateScale);
+        text.fontSize = Mathf.Max(12f, fontSize);
         Color labelColor = color ?? new Color(0.9f, 0.94f, 0.92f, 1f);
         if (pixelLabel != null) pixelLabel.color = labelColor;
         else text.color = labelColor;
@@ -435,11 +450,12 @@ public sealed partial class GameUIController
         LayoutElement layout = labelRect.GetComponent<LayoutElement>();
         if (layout == null) layout = labelRect.gameObject.AddComponent<LayoutElement>();
         layout.ignoreLayout = false;
-        layout.preferredHeight = ScaleUi(preferredHeight);
+        layout.preferredHeight = preferredHeight;
         layout.flexibleWidth = 1f;
         return text;
     }
 
+    /// <summary>Creates a themed button and connects its click event to the requested action.</summary>
     private Button CreateButton(Transform parent, string label, UnityEngine.Events.UnityAction action)
     {
         if (FreePsxUiEnabled)
@@ -466,12 +482,13 @@ public sealed partial class GameUIController
         LayoutElement layout = buttonRect.GetComponent<LayoutElement>();
         if (layout == null) layout = buttonRect.gameObject.AddComponent<LayoutElement>();
         layout.ignoreLayout = false;
-        layout.preferredHeight = ScaleUi(58f);
+        layout.preferredHeight = 58f;
         buttonRect.gameObject.AddComponent<TooltipArea>().text = "Select: " + label;
 
         return button;
     }
 
+    /// <summary>Creates a styled button for a screen that uses imported FREEPSXUI artwork.</summary>
     private Button CreateFreePsxButton(Transform parent, string label, UnityEngine.Events.UnityAction action)
     {
         GameObject buttonObject = CreateRect(label + " Button", parent);

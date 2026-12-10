@@ -16,6 +16,7 @@ public sealed class WeepingAngel : Monster
     protected override float IdleScanAngleMultiplier => 1.7f;
     protected override float IdleScanSpeedMultiplier => 1.5f;
     protected override float BodySwayAngleMultiplier => 2f;
+    protected override bool FreezeRotationWhenWatched => true;
 
     protected override void OnMovementSoundChanged(bool isMoving)
     {

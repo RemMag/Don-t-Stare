@@ -9,6 +9,7 @@ public sealed class EmergencyFlashDevice : MonoBehaviour
 {
     [Header("Charges")]
     [SerializeField, Min(0)] private int startingCharges = 5;
+    [SerializeField, Min(1)] private int maximumCharges = 10;
 
     [Header("Flash")]
     [SerializeField, Min(1f)] private float flashRange = 13f;
@@ -29,13 +30,18 @@ public sealed class EmergencyFlashDevice : MonoBehaviour
 
     private PlayerController playerController;
     private PlayerVisibility playerVisibility;
+    private PlayerInteraction playerInteraction;
     private NoiseEmitter noiseEmitter;
+    private CameraController cameraController;
     private Light burstLight;
     private InputAction flashAction;
     private int remainingCharges;
     private float flashStartedAt;
     private float nextActivationTime;
     private bool flashPlaying;
+
+    /// <summary>Maximum starting charge count configured for the device.</summary>
+    public int StartingCharges => startingCharges;
 
     /// <summary>Raised after a successful charge is consumed.</summary>
     public event Action<int> ChargesChanged;
@@ -47,6 +53,7 @@ public sealed class EmergencyFlashDevice : MonoBehaviour
     public event Action ActivationDenied;
 
     public int RemainingCharges => remainingCharges;
+    public int MaximumCharges => Mathf.Max(startingCharges, maximumCharges);
     public bool IsFlashPlaying => flashPlaying;
 
     private void Awake()
@@ -54,6 +61,8 @@ public sealed class EmergencyFlashDevice : MonoBehaviour
         playerController = GetComponent<PlayerController>();
         playerVisibility = GetComponent<PlayerVisibility>();
         noiseEmitter = GetComponent<NoiseEmitter>();
+        cameraController = FindFirstObjectByType<CameraController>();
+        playerInteraction = FindFirstObjectByType<PlayerInteraction>();
         remainingCharges = Mathf.Max(0, startingCharges);
         ResolveInputAction();
         CreateBurstLight();
@@ -68,11 +77,17 @@ public sealed class EmergencyFlashDevice : MonoBehaviour
     private void Update()
     {
         if (flashAction != null && flashAction.WasPressedThisFrame())
-            TryActivate();
+        {
+            if (playerInteraction == null) playerInteraction = FindFirstObjectByType<PlayerInteraction>();
+            if (playerInteraction == null || !playerInteraction.ShouldSuppressSecondaryUse)
+                TryActivate();
+        }
 
         if (!flashPlaying || burstLight == null) return;
+        if (GameManager.Instance != null && GameManager.Instance.CurrentState != GameManager.GameState.Playing)
+            return;
 
-        float progress = (Time.unscaledTime - flashStartedAt) / Mathf.Max(0.1f, flashDuration);
+        float progress = (Time.time - flashStartedAt) / Mathf.Max(0.1f, flashDuration);
         if (progress >= 1f)
         {
             burstLight.enabled = false;
@@ -87,7 +102,7 @@ public sealed class EmergencyFlashDevice : MonoBehaviour
         burstLight.range = flashRange * Mathf.Lerp(0.7f, 1f, envelope);
     }
 
-    /// <summary>Assigns the shared project actions and enables the R-bound flash action.</summary>
+    /// <summary>Assigns the shared project actions and enables the E-bound flash action.</summary>
     public void Configure(InputActionAsset actions)
     {
         if (actions == null || inputActions == actions) return;
@@ -102,6 +117,7 @@ public sealed class EmergencyFlashDevice : MonoBehaviour
     {
         GameManager manager = GameManager.Instance;
         if (!isActiveAndEnabled || playerController == null || playerController.UiInputSuppressed ||
+            (cameraController != null && cameraController.UiPointerRequested) ||
             (manager != null && manager.CurrentState != GameManager.GameState.Playing))
         {
             return false;
@@ -113,13 +129,13 @@ public sealed class EmergencyFlashDevice : MonoBehaviour
             return false;
         }
 
-        if (flashPlaying || Time.unscaledTime < nextActivationTime)
+        if (flashPlaying || Time.time < nextActivationTime)
             return false;
 
         remainingCharges--;
         ChargesChanged?.Invoke(remainingCharges);
-        nextActivationTime = Time.unscaledTime + activationCooldown;
-        flashStartedAt = Time.unscaledTime;
+        nextActivationTime = Time.time + activationCooldown;
+        flashStartedAt = Time.time;
         flashPlaying = true;
         if (burstLight != null)
         {
@@ -159,9 +175,21 @@ public sealed class EmergencyFlashDevice : MonoBehaviour
         ChargesChanged?.Invoke(remainingCharges);
     }
 
+    /// <summary>Adds charges up to the device capacity and returns how many were restored.</summary>
+    public int Recharge(int charges)
+    {
+        if (charges <= 0 || remainingCharges >= MaximumCharges) return 0;
+
+        int previousCharges = remainingCharges;
+        remainingCharges = Mathf.Min(MaximumCharges, remainingCharges + charges);
+        int restoredCharges = remainingCharges - previousCharges;
+        if (restoredCharges > 0) ChargesChanged?.Invoke(remainingCharges);
+        return restoredCharges;
+    }
+
     private void CreateBurstLight()
     {
-        CameraController cameraController = FindFirstObjectByType<CameraController>();
+        if (cameraController == null) cameraController = FindFirstObjectByType<CameraController>();
         Transform lightOrigin = cameraController != null ? cameraController.transform : transform;
         GameObject lightObject = new GameObject("Emergency Flash Burst Light");
         lightObject.transform.SetParent(lightOrigin, false);
@@ -184,7 +212,7 @@ public sealed class EmergencyFlashDevice : MonoBehaviour
     {
         if (inputActions == null)
         {
-            CameraController cameraController = FindFirstObjectByType<CameraController>();
+            if (cameraController == null) cameraController = FindFirstObjectByType<CameraController>();
             inputActions = cameraController != null ? cameraController.InputActions : null;
         }
 

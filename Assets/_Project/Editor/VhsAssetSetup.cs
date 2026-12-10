@@ -1,4 +1,5 @@
 using ColbyO.VNTG.CRT;
+using ColbyO.VNTG.PSX;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -19,7 +20,7 @@ public static class VhsAssetSetup
     {
         EnsureConfigured();
         EditorUtility.DisplayDialog("VHS Effects",
-            "The active VNTG CRT volume is set to subtle noise. VNTG scanlines, vignette, glitches, and heavy interference are disabled; the game uses the selected LESED overlays for those layers.",
+            "Temporal CRT noise, frame decay, and PSX dithering are disabled to keep the flashlight stable and the image clear. The game uses the selected LESED overlays for the recording HUD.",
             "OK");
     }
 
@@ -32,20 +33,51 @@ public static class VhsAssetSetup
 
         if (!profile.TryGet(out CRTSettings crt))
             crt = profile.Add<CRTSettings>(true);
-        if (crt == null) return;
+        if (crt != null)
+        {
+            Configure(crt);
+            EditorUtility.SetDirty(crt);
+        }
 
-        Configure(crt);
-        EditorUtility.SetDirty(crt);
+        if (!profile.TryGet(out PSXEffectSettings psx))
+            psx = profile.Add<PSXEffectSettings>(true);
+        if (psx != null)
+        {
+            ConfigurePsx(psx);
+            EditorUtility.SetDirty(psx);
+        }
+
         EditorUtility.SetDirty(profile);
         AssetDatabase.SaveAssetIfDirty(profile);
     }
 
+    private static void ConfigurePsx(PSXEffectSettings psx)
+    {
+        psx.Enabled.value = false;
+        psx.ShowInSceneView.value = false;
+        psx.AmbientColor.value = Color.black;
+        psx.EnablePixelation.value = false;
+        psx.EnableLetterbox.value = false;
+        psx.PixelResolution.value = new Vector2(480f, 270f);
+        psx.EnableColorPrecision.value = false;
+        psx.ColorPrecision.value = 48f;
+        psx.EnableDither.value = false;
+        psx.DitherMode.value = PSXDitherMode.Additive;
+        psx.DitherPattern.value = 1;
+        psx.DitherDisplayMode.value = PSXDitherDisplayMode.PixelResolutionRelative;
+        psx.DitherReferenceRes.value = new Vector2(480f, 270f);
+        psx.DitherScale.value = 0.08f;
+        psx.DitherThreshold.value = 0.045f;
+        psx.EnableColorPalette.value = false;
+        psx.EnableFog.value = false;
+    }
+
     private static void Configure(CRTSettings crt)
     {
-        crt.Enabled.value = true;
+        crt.Enabled.value = false;
         crt.ShowInSceneView.value = false;
 
-        crt.EnableScreenSettings.value = true;
+        crt.EnableScreenSettings.value = false;
         crt.ScreenResolution.value = new Vector2(480f, 270f);
         crt.UseMaxFPS.value = false;
         crt.RefreshRate.value = 60;
@@ -56,14 +88,14 @@ public static class VhsAssetSetup
         crt.EnableVignette.value = false;
         crt.EnableScanlines.value = false;
 
-        crt.EnableNoise.value = true;
+        crt.EnableNoise.value = false;
         crt.NoiseScale.value = 0.24f;
         crt.NoiseRBGOffsetX.value = 0.015f;
         crt.NoiseRBGOffsetY.value = 0.015f;
         crt.NoiseSpeed.value = 0.08f;
-        crt.NoiseFade.value = 0.008f;
+        crt.NoiseFade.value = 0.0004f;
 
-        crt.EnableVhs.value = true;
+        crt.EnableVhs.value = false;
         // VNTG maps this setting in reverse: values near one produce the least smear.
         crt.VhsSmear.value = 0.98f;
         crt.EnableTrackerLine.value = false;
@@ -73,9 +105,9 @@ public static class VhsAssetSetup
         crt.GlitchChance.value = 0f;
         crt.GlitchLength.value = 0f;
 
-        crt.EnableSignalInterference.value = true;
+        crt.EnableSignalInterference.value = false;
         crt.InterferenceFrequency.value = 36f;
-        crt.InterferenceAmplitude.value = 0.004f;
+        crt.InterferenceAmplitude.value = 0.0004f;
 
         crt.EnableChromaticAberration.value = false;
         crt.ChromaticOffset.value = 0f;

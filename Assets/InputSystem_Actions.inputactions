@@ -38,7 +38,7 @@
                     "id": "852140f2-7766-474d-8707-702459ba45f3",
                     "expectedControlType": "Button",
                     "processors": "",
-                    "interactions": "Hold",
+                    "interactions": "",
                     "initialStateCheck": false
                 },
                 {
@@ -117,6 +117,15 @@
                     "name": "Inventory",
                     "type": "Button",
                     "id": "1f644255-84eb-45b1-87c5-7d627592f07a",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "NightVision",
+                    "type": "Button",
+                    "id": "9c6f86de-d997-40a5-bfa4-8c8a4de5c7ae",
                     "expectedControlType": "Button",
                     "processors": "",
                     "interactions": "",
@@ -402,7 +411,7 @@
                 {
                     "name": "",
                     "id": "2e234e32-2438-463b-93c7-6848333b6f3c",
-                    "path": "<Keyboard>/r",
+                    "path": "<Keyboard>/e",
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard&Mouse",
@@ -418,6 +427,17 @@
                     "processors": "",
                     "groups": "Keyboard&Mouse",
                     "action": "Flashlight",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "c3ec9ef1-86ef-48a2-af65-14cc1a8e79b5",
+                    "path": "<Mouse>/rightButton",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "NightVision",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

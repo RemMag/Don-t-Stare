@@ -17,11 +17,15 @@ public sealed class GazeReticle : MonoBehaviour
 
     private const int TextureSize = 64;
     private Texture2D reticleTexture;
+    private Texture2D progressPixelTexture;
     private IGazeReactive currentTarget;
     private Color displayedColor = Color.white;
     private CameraController cameraController;
+    private float currentTargetProgress;
 
     public IGazeReactive CurrentTarget => currentTarget;
+
+    private float ResolutionScale => Screen.height > 0 ? Mathf.Max(0.5f, Screen.height / 1080f) : 1f;
 
     private void Awake()
     {
@@ -33,6 +37,13 @@ public sealed class GazeReticle : MonoBehaviour
 
         displayedColor = idleColor;
         reticleTexture = CreateRingTexture();
+        progressPixelTexture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+        {
+            name = "Reticle Progress Bar",
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        progressPixelTexture.SetPixel(0, 0, Color.white);
+        progressPixelTexture.Apply(false, true);
     }
 
     private void LateUpdate()
@@ -69,6 +80,11 @@ public sealed class GazeReticle : MonoBehaviour
         if (IsTargetAlive(currentTarget))
         {
             currentTarget.OnGaze();
+            currentTargetProgress = currentTarget is Monster monster ? monster.GazeProgressNormalized : 0f;
+        }
+        else
+        {
+            currentTargetProgress = 0f;
         }
 
         UpdateDisplayedColor();
@@ -111,7 +127,7 @@ public sealed class GazeReticle : MonoBehaviour
                 continue;
             }
 
-            float allowedRadius = reticleRadiusPixels + Mathf.Max(0f, candidate.GazeRadiusPixels);
+            float allowedRadius = (reticleRadiusPixels + Mathf.Max(0f, candidate.GazeRadiusPixels)) * ResolutionScale;
             Vector2 screenPoint = new Vector2(screenPosition.x, screenPosition.y);
             float distanceSquared = (screenPoint - screenCenter).sqrMagnitude;
             if (distanceSquared > allowedRadius * allowedRadius || distanceSquared >= closestDistanceSquared)
@@ -164,6 +180,11 @@ public sealed class GazeReticle : MonoBehaviour
 
     private void OnGUI()
     {
+        if (Event.current == null || Event.current.type != EventType.Repaint)
+        {
+            return;
+        }
+
         if (reticleTexture == null ||
             (GameManager.Instance != null && GameManager.Instance.CurrentState != GameManager.GameState.Playing) ||
             (cameraController != null && cameraController.UiPointerRequested))
@@ -171,7 +192,8 @@ public sealed class GazeReticle : MonoBehaviour
             return;
         }
 
-        float diameter = reticleRadiusPixels * 2f;
+        float scale = ResolutionScale;
+        float diameter = reticleRadiusPixels * 2f * scale;
         Rect reticleRect = new Rect(
             (Screen.width - diameter) * 0.5f,
             (Screen.height - diameter) * 0.5f,
@@ -181,6 +203,19 @@ public sealed class GazeReticle : MonoBehaviour
         Color previousColor = GUI.color;
         GUI.color = displayedColor;
         GUI.DrawTexture(reticleRect, reticleTexture);
+
+        if (currentTargetProgress > 0.001f && currentTargetProgress < 0.999f && progressPixelTexture != null)
+        {
+            float barWidth = 52f * scale;
+            float barHeight = 5f * scale;
+            float barX = (Screen.width - barWidth) * 0.5f;
+            float barY = reticleRect.yMax + 8f * scale;
+            GUI.color = new Color(0f, 0f, 0f, 0.65f);
+            GUI.DrawTexture(new Rect(barX - 1f, barY - 1f, barWidth + 2f, barHeight + 2f), progressPixelTexture);
+            GUI.color = displayedColor;
+            GUI.DrawTexture(new Rect(barX, barY, barWidth * Mathf.Clamp01(currentTargetProgress), barHeight), progressPixelTexture);
+        }
+
         GUI.color = previousColor;
     }
 
@@ -259,6 +294,11 @@ public sealed class GazeReticle : MonoBehaviour
         if (reticleTexture != null)
         {
             Destroy(reticleTexture);
+        }
+
+        if (progressPixelTexture != null)
+        {
+            Destroy(progressPixelTexture);
         }
     }
 }

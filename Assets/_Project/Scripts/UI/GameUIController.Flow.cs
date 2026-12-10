@@ -11,8 +11,16 @@ using HeyHeyThere.PSXHorrorUIFree;
 
 public sealed partial class GameUIController
 {
+    /// <summary>Selects the correct screen and closes overlays that are invalid for the new game state.</summary>
     private void HandleStateChanged(GameManager.GameState state)
     {
+        if (state == GameManager.GameState.Resetting)
+        {
+            objectiveToastUntil = 0f;
+            if (objectiveToastGroup != null) objectiveToastGroup.alpha = 0f;
+            if (objectiveToastRoot != null) objectiveToastRoot.SetActive(false);
+        }
+
         if (state == GameManager.GameState.Playing)
         {
             mainMenuVisible = false;
@@ -30,6 +38,7 @@ public sealed partial class GameUIController
         RefreshPanels();
     }
 
+    /// <summary>Updates the checkpoint name shown in the pause menu.</summary>
     private void HandleCheckpointReached(string checkpointName)
     {
         if (pauseCheckpointText != null)
@@ -38,14 +47,31 @@ public sealed partial class GameUIController
                 : "CURRENT CHECKPOINT  |  " + checkpointName;
     }
 
+    /// <summary>Cycles Easy, Medium, and Hard before the next run starts.</summary>
+    private void CycleDifficulty()
+    {
+        if (!startRunAfterBriefing || gameManager == null) return;
+        int nextDifficulty = ((int)gameManager.CurrentDifficulty + 1) % 3;
+        gameManager.SetDifficulty((GameManager.DifficultyLevel)nextDifficulty);
+        RefreshDifficultyLabel();
+    }
+
+    /// <summary>Refreshes the briefing's difficulty label from the saved game setting.</summary>
+    private void RefreshDifficultyLabel()
+    {
+        if (difficultyLabel == null) return;
+        GameManager.DifficultyLevel difficulty = gameManager != null
+            ? gameManager.CurrentDifficulty
+            : GameManager.DifficultyLevel.Medium;
+        int spawnInterval = gameManager != null ? Mathf.RoundToInt(gameManager.MonsterSpawnIntervalSeconds) : 60;
+        difficultyLabel.text = "DIFFICULTY  /  " + difficulty.ToString().ToUpperInvariant() +
+            "  |  WAVES " + (spawnInterval / 60) + ":" + (spawnInterval % 60).ToString("00");
+    }
+
+    /// <summary>Updates the flashlight battery bar, label, and low-charge color.</summary>
     private void RefreshFlashlightBattery()
     {
         if (flashlightBatteryBar == null || flashlightBatteryCanvasGroup == null) return;
-        if (cameraController == null)
-        {
-            cameraController = Object.FindFirstObjectByType<CameraController>();
-        }
-
         if (cameraController == null)
         {
             flashlightBatteryCanvasGroup.alpha = 0f;
@@ -72,20 +98,25 @@ public sealed partial class GameUIController
         }
 
         if (flashlightBatteryFill != null)
-            flashlightBatteryFill.color = isLow
+        {
+            Color fillColor = isLow
                 ? new Color(0.78f, 0.45f, 0.32f, 1f)
                 : new Color(0.86f, 0.9f, 0.86f, 1f);
+            if (flashlightBatteryFill.color != fillColor)
+            {
+                flashlightBatteryFill.color = fillColor;
+            }
+        }
 
         float targetAlpha = 1f;
         flashlightBatteryCanvasGroup.alpha = Mathf.MoveTowards(flashlightBatteryCanvasGroup.alpha,
             targetAlpha, Time.unscaledDeltaTime * (targetAlpha > flashlightBatteryCanvasGroup.alpha ? 7f : 1.7f));
     }
 
+    /// <summary>Displays the remaining flash charges and the temporary warning or activation color.</summary>
     private void RefreshEmergencyFlashIndicator()
     {
         if (emergencyFlashChargesText == null) return;
-        if (emergencyFlashDevice == null && playerController != null)
-            emergencyFlashDevice = playerController.GetComponent<EmergencyFlashDevice>();
 
         int charges = emergencyFlashDevice != null ? emergencyFlashDevice.RemainingCharges : 0;
         if (charges != lastDisplayedEmergencyFlashCharges)
@@ -94,16 +125,29 @@ public sealed partial class GameUIController
             emergencyFlashChargesText.text = "FLASH CELL  " + charges.ToString("00");
         }
 
+        Color displayColor;
         if (Time.unscaledTime < emergencyFlashDeniedUntil)
-            emergencyFlashChargesText.color = new Color(1f, 0.28f, 0.18f, 1f);
+        {
+            displayColor = new Color(1f, 0.28f, 0.18f, 1f);
+        }
         else if (Time.unscaledTime < emergencyFlashPulseUntil)
-            emergencyFlashChargesText.color = new Color(1f, 0.95f, 0.68f, 1f);
+        {
+            displayColor = new Color(1f, 0.95f, 0.68f, 1f);
+        }
         else
-            emergencyFlashChargesText.color = charges > 0
+        {
+            displayColor = charges > 0
                 ? new Color(0.52f, 0.82f, 1f, 0.95f)
                 : new Color(0.52f, 0.43f, 0.35f, 0.72f);
+        }
+
+        if (emergencyFlashChargesText.color != displayColor)
+        {
+            emergencyFlashChargesText.color = displayColor;
+        }
     }
 
+    /// <summary>Refreshes the charge counter after the emergency flash device changes its charges.</summary>
     private void HandleEmergencyFlashChargesChanged(int remainingCharges)
     {
         if (emergencyFlashChargesText == null) return;
@@ -111,39 +155,39 @@ public sealed partial class GameUIController
         RefreshEmergencyFlashIndicator();
     }
 
+    /// <summary>Starts the screen bloom when the emergency flash is activated.</summary>
     private void HandleEmergencyFlashActivated()
     {
-        emergencyFlashPulseUntil = Time.unscaledTime + 0.2f;
+        emergencyFlashPulseUntil = Time.unscaledTime + emergencyFlashPulseDuration;
         if (emergencyFlashOverlay == null) return;
         if (emergencyFlashOverlayTransition != null)
             StopCoroutine(emergencyFlashOverlayTransition);
         emergencyFlashOverlayTransition = StartCoroutine(AnimateEmergencyFlashOverlay());
     }
 
+    /// <summary>Starts the short warning color shown when an emergency flash cannot be used.</summary>
     private void HandleEmergencyFlashDenied()
     {
-        emergencyFlashDeniedUntil = Time.unscaledTime + 0.28f;
+        emergencyFlashDeniedUntil = Time.unscaledTime + emergencyFlashDeniedDuration;
     }
 
+    /// <summary>Fades the emergency flash bloom from its peak brightness back to transparent.</summary>
     private IEnumerator AnimateEmergencyFlashOverlay()
     {
-        const float peakOpacity = 0.48f;
-        const float holdDuration = 0.035f;
-        const float fadeDuration = 0.38f;
-        SetEmergencyFlashOverlayAlpha(peakOpacity);
+        SetEmergencyFlashOverlayAlpha(emergencyFlashPeakOpacity);
         float elapsed = 0f;
-        while (elapsed < holdDuration)
+        while (elapsed < emergencyFlashHoldDuration)
         {
             elapsed += Time.unscaledDeltaTime;
             yield return null;
         }
 
         elapsed = 0f;
-        while (elapsed < fadeDuration)
+        while (elapsed < emergencyFlashFadeDuration)
         {
             elapsed += Time.unscaledDeltaTime;
-            float fade = Mathf.SmoothStep(0f, 1f, elapsed / fadeDuration);
-            SetEmergencyFlashOverlayAlpha(Mathf.Lerp(peakOpacity, 0f, fade));
+            float fade = Mathf.SmoothStep(0f, 1f, elapsed / emergencyFlashFadeDuration);
+            SetEmergencyFlashOverlayAlpha(Mathf.Lerp(emergencyFlashPeakOpacity, 0f, fade));
             yield return null;
         }
 
@@ -151,6 +195,7 @@ public sealed partial class GameUIController
         emergencyFlashOverlayTransition = null;
     }
 
+    /// <summary>Sets the screen bloom image's alpha without changing its color.</summary>
     private void SetEmergencyFlashOverlayAlpha(float alpha)
     {
         if (emergencyFlashOverlay == null) return;
@@ -159,6 +204,7 @@ public sealed partial class GameUIController
         emergencyFlashOverlay.color = color;
     }
 
+    /// <summary>Fades the current objective message and hides it when its display time expires.</summary>
     private void RefreshObjectiveToast()
     {
         if (objectiveText == null || objectiveToastGroup == null || !objectiveText.gameObject.activeSelf) return;
@@ -171,22 +217,41 @@ public sealed partial class GameUIController
             return;
         }
 
-        float fadeIn = Mathf.Clamp01((now - objectiveToastStartedAt) / 0.12f);
-        float fadeOut = Mathf.Clamp01(remaining / 0.45f);
+        float fadeIn = Mathf.Clamp01((now - objectiveToastStartedAt) / objectiveToastFadeInDuration);
+        float fadeOut = Mathf.Clamp01(remaining / objectiveToastFadeOutDuration);
         objectiveToastGroup.alpha = Mathf.Min(fadeIn, fadeOut);
     }
 
+    /// <summary>Displays the elapsed maze run time at the top center of the HUD.</summary>
+    private void RefreshRunTimer()
+    {
+        if (runTimerText == null) return;
+
+        int totalSeconds = mazeController != null ? Mathf.FloorToInt(mazeController.ElapsedSeconds) : 0;
+        if (totalSeconds == lastDisplayedRunSecond) return;
+
+        lastDisplayedRunSecond = totalSeconds;
+        runTimerText.text = $"TIME  {totalSeconds / 60:00}:{totalSeconds % 60:00}";
+    }
+
+    /// <summary>Displays an objective message and restarts its fade timer.</summary>
     private void ShowTemporaryObjective(string message)
     {
         if (objectiveText == null || objectiveToastGroup == null) return;
         objectiveText.text = message;
         objectiveToastStartedAt = Time.unscaledTime;
-        objectiveToastUntil = objectiveToastStartedAt + 2.6f;
+        objectiveToastUntil = objectiveToastStartedAt + objectiveToastDuration;
         objectiveToastGroup.alpha = 0f;
         objectiveToastRoot.SetActive(true);
     }
 
-    /// <summary>Updates the small prompt shown for the object under the player's crosshair.</summary>
+    /// <summary>Shows a short HUD message when the player collects or cannot use an item.</summary>
+    public void ShowPickupNotification(string message)
+    {
+        ShowTemporaryObjective(message);
+    }
+
+    /// <summary>Sets the interaction hint shown beneath the player's crosshair.</summary>
     public void SetInteractionPrompt(string prompt)
     {
         if (interactionPromptText == null) return;
@@ -194,6 +259,7 @@ public sealed partial class GameUIController
         RefreshInteractionPromptVisibility();
     }
 
+    /// <summary>Shows the interaction hint only during active gameplay when no overlay covers it.</summary>
     private void RefreshInteractionPromptVisibility()
     {
         if (interactionPromptText == null) return;
@@ -203,6 +269,7 @@ public sealed partial class GameUIController
             interactionPromptRoot.SetActive(visible);
     }
 
+    /// <summary>Chooses the screen panel that matches the current menu and game state.</summary>
     private void RefreshPanels()
     {
         if (gameManager == null)
@@ -237,6 +304,7 @@ public sealed partial class GameUIController
         }
     }
 
+    /// <summary>Shows one main panel and synchronizes pointer, movement, and VHS overlay state.</summary>
     private void SetOnly(GameObject visiblePanel)
     {
         if (radarInterfaceOpen && visiblePanel != radarPanel)
@@ -255,9 +323,11 @@ public sealed partial class GameUIController
         gameOverPanel.SetActive(visiblePanel == gameOverPanel);
         levelCompletePanel.SetActive(visiblePanel == levelCompletePanel);
         quitConfirmPanel.SetActive(visiblePanel == quitConfirmPanel);
-        vhsOverlay?.SetGameplayVisible(visiblePanel == hudPanel || visiblePanel == resetPanel);
+        vhsOverlay?.SetGameplayVisible(visiblePanel == hudPanel);
+        RefreshInteractionPromptVisibility();
     }
 
+    /// <summary>Pauses active gameplay and opens the main menu.</summary>
     private void ShowMainMenu()
     {
         mainMenuVisible = true;
@@ -269,33 +339,27 @@ public sealed partial class GameUIController
         FadeToPanel(mainMenuPanel, true);
     }
 
-    private void ContinueFromMainMenu()
-    {
-        if (gameManager != null && (gameManager.CurrentState == GameManager.GameState.GameOver ||
-                                    gameManager.CurrentState == GameManager.GameState.LevelComplete))
-        {
-            skipMainMenuOnNextStart = true;
-            gameManager.RestartCurrentScene();
-            return;
-        }
-
-        ResumeGame();
-    }
-
+    /// <summary>Opens the survival briefing before starting a new attempt.</summary>
     private void ShowNewGameBriefing()
     {
         startRunAfterBriefing = true;
+        if (difficultyButton != null) difficultyButton.interactable = true;
+        RefreshDifficultyLabel();
         briefingReturnPanel = mainMenuPanel;
         FadeToPanel(briefingPanel, true);
     }
 
+    /// <summary>Opens the survival briefing from the pause menu and records where to return.</summary>
     private void ReviewBriefing()
     {
         startRunAfterBriefing = false;
+        if (difficultyButton != null) difficultyButton.interactable = false;
+        RefreshDifficultyLabel();
         briefingReturnPanel = pausePanel;
         FadeToPanel(briefingPanel);
     }
 
+    /// <summary>Returns from the briefing to the panel that opened it.</summary>
     private void ReturnFromBriefing()
     {
         if (briefingReturnPanel == pausePanel)
@@ -308,6 +372,7 @@ public sealed partial class GameUIController
         FadeToPanel(mainMenuPanel, true);
     }
 
+    /// <summary>Fades into gameplay, starts a new attempt when requested, and resumes the game.</summary>
     private void EnterFacility()
     {
         if (gameManager == null) return;
@@ -332,16 +397,18 @@ public sealed partial class GameUIController
         }));
     }
 
+    /// <summary>Fades to black, runs a panel change, then fades the screen back in.</summary>
     private IEnumerator FadeTransition(System.Action afterFade)
     {
         screenFadeGroup.blocksRaycasts = true;
-        yield return FadeScreen(0f, 1f, 0.28f);
+        yield return FadeScreen(0f, 1f, screenFadeOutDuration);
         afterFade?.Invoke();
-        yield return new WaitForSecondsRealtime(0.12f);
-        yield return FadeScreen(1f, 0f, 0.42f);
+        yield return new WaitForSecondsRealtime(screenFadeHoldDuration);
+        yield return FadeScreen(1f, 0f, screenFadeInDuration);
         screenFadeGroup.blocksRaycasts = false;
     }
 
+    /// <summary>Animates the full-screen fade group between two alpha values.</summary>
     private IEnumerator FadeScreen(float from, float to, float duration)
     {
         float elapsed = 0f;
@@ -356,6 +423,7 @@ public sealed partial class GameUIController
         screenFadeGroup.alpha = to;
     }
 
+    /// <summary>Resets the player's equipment and starts a new procedural maze attempt.</summary>
     private void BeginNewAttempt()
     {
         emergencyFlashDevice?.ResetForNewRun();
@@ -374,10 +442,22 @@ public sealed partial class GameUIController
 
         mazeController.OrbCountChanged -= HandleOrbCountChanged;
         mazeController.OrbCountChanged += HandleOrbCountChanged;
+        mazeController.MonsterIntroduced -= HandleMonsterIntroduced;
+        mazeController.MonsterIntroduced += HandleMonsterIntroduced;
         lastNotifiedOrbCount = -1;
+        lastDisplayedRunSecond = -1;
         mazeController.BeginNewRun();
     }
 
+    /// <summary>Announces each monster wave through the existing HUD notification banner.</summary>
+    private void HandleMonsterIntroduced(string monsterName)
+    {
+        // Medusa is part of the starting setup; this alert is for later arrivals.
+        if (monsterName == "Medusa") return;
+        ShowTemporaryObjective("NEW MONSTER ADDED  /  " + monsterName.ToUpperInvariant());
+    }
+
+    /// <summary>Tracks orb progress and shows a short message when the player collects an orb.</summary>
     private void HandleOrbCountChanged(int collected, int total)
     {
         if (lastNotifiedOrbCount < 0 || collected <= lastNotifiedOrbCount)
@@ -394,7 +474,7 @@ public sealed partial class GameUIController
         ShowTemporaryObjective(message);
     }
 
-    /// <summary>Briefly tells the player why the exit cannot be used yet.</summary>
+    /// <summary>Shows how many signal orbs remain before the level exit can be used.</summary>
     public void ShowExitLocked()
     {
         if (objectiveText == null || mazeController == null) return;
@@ -403,6 +483,7 @@ public sealed partial class GameUIController
         ShowTemporaryObjective("EXIT LOCKED  /  " + remaining + " " + noun);
     }
 
+    /// <summary>Unpauses the game and restores the gameplay HUD.</summary>
     private void ResumeGame()
     {
         mainMenuVisible = false;
@@ -410,6 +491,7 @@ public sealed partial class GameUIController
         RefreshPanels();
     }
 
+    /// <summary>Marks the next scene load as a retry and reloads the current scene.</summary>
     private void RestartLevel()
     {
         if (gameManager == null)
@@ -421,6 +503,7 @@ public sealed partial class GameUIController
         gameManager.RestartCurrentScene();
     }
 
+    /// <summary>Loads the configured next scene, or retries this scene when none is configured.</summary>
     private void LoadNextLevel()
     {
         if (!string.IsNullOrWhiteSpace(nextLevelSceneName))
@@ -435,12 +518,14 @@ public sealed partial class GameUIController
         }
     }
 
+    /// <summary>Stores the caller panel and opens the settings screen.</summary>
     private void OpenSettings(GameObject returnPanel)
     {
         settingsReturnPanel = returnPanel;
         FadeToPanel(settingsPanel);
     }
 
+    /// <summary>Returns from settings to the panel that opened it.</summary>
     private void CloseSettings()
     {
         if (settingsReturnPanel == mainMenuPanel)
@@ -452,6 +537,7 @@ public sealed partial class GameUIController
             settingsReturnPanel == mainMenuPanel);
     }
 
+    /// <summary>Fades the screen while switching to the requested panel.</summary>
     private void FadeToPanel(GameObject panel, bool showMainMenu = false)
     {
         StartCoroutine(FadeTransition(() =>
@@ -461,16 +547,19 @@ public sealed partial class GameUIController
         }));
     }
 
+    /// <summary>Passes the selected music volume to the audio manager.</summary>
     private void SetMusicVolume(float volume)
     {
         AudioManager.Instance?.SetMusicVolume(volume);
     }
 
+    /// <summary>Passes the selected effects volume to the audio manager.</summary>
     private void SetEffectsVolume(float volume)
     {
         AudioManager.Instance?.SetEffectsVolume(volume);
     }
 
+    /// <summary>Opens the quit confirmation and remembers the panel to restore if cancelled.</summary>
     private void QuitGame()
     {
         if (quitConfirmPanel == null)
@@ -489,6 +578,7 @@ public sealed partial class GameUIController
         SetOnly(quitConfirmPanel);
     }
 
+    /// <summary>Closes quit confirmation and restores the previous panel and game state.</summary>
     private void CancelQuit()
     {
         GameObject returnPanel = quitReturnPanel != null ? quitReturnPanel : mainMenuPanel;
@@ -498,6 +588,7 @@ public sealed partial class GameUIController
         quitWasPlaying = false;
     }
 
+    /// <summary>Stops Play Mode in the Editor or exits the built game.</summary>
     private void QuitGameNow()
     {
 #if UNITY_EDITOR

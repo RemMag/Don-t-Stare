@@ -40,6 +40,7 @@ public sealed class PlayerController : MonoBehaviour
     [SerializeField, Min(0.1f)] private float surfaceProbeDistance = 0.75f;
 
     private CharacterController characterController;
+    private CameraController cachedCameraController;
     private NoiseEmitter noiseEmitter;
     private InputAction moveAction;
     private InputAction sprintAction;
@@ -77,12 +78,16 @@ public sealed class PlayerController : MonoBehaviour
     private void Awake()
     {
         characterController = GetComponent<CharacterController>();
+        cachedCameraController = FindFirstObjectByType<CameraController>();
         noiseEmitter = GetComponent<NoiseEmitter>();
         standingHeight = characterController.height;
         standingCenter = characterController.center;
         checkpointPosition = transform.position;
         checkpointRotation = transform.rotation;
         currentStamina = maximumStamina;
+
+        if (GetComponent<PlayerLocomotionAnimator>() == null)
+            gameObject.AddComponent<PlayerLocomotionAnimator>();
     }
 
     private void OnEnable()
@@ -275,6 +280,8 @@ public sealed class PlayerController : MonoBehaviour
         transform.SetPositionAndRotation(position, rotation);
         characterController.enabled = true;
         Physics.SyncTransforms();
+        if (cachedCameraController == null) cachedCameraController = FindFirstObjectByType<CameraController>();
+        cachedCameraController?.SyncLookToTarget();
     }
 
     /// <summary>Marks a brief interaction state for UI and gameplay systems.</summary>
@@ -404,10 +411,28 @@ public sealed class PlayerController : MonoBehaviour
 
     private void HandleProgressReset()
     {
+        RespawnAtRandomMapPosition();
+    }
+
+    private void RespawnAtRandomMapPosition()
+    {
+        ProceduralMazeController mazeController = FindFirstObjectByType<ProceduralMazeController>();
+        if (mazeController != null && mazeController.TryGetRandomCaughtRespawnPoint(
+                transform.position, out Vector3 destination, out Quaternion rotation))
+        {
+            RespawnAtPosition(destination, rotation, false);
+            return;
+        }
+
         RespawnAtCheckpoint();
     }
 
     private void RespawnAtCheckpoint()
+    {
+        RespawnAtPosition(checkpointPosition, checkpointRotation, true);
+    }
+
+    private void RespawnAtPosition(Vector3 destination, Quaternion rotation, bool updateCheckpoint)
     {
         isCrouching = false;
         isHiding = false;
@@ -417,20 +442,27 @@ public sealed class PlayerController : MonoBehaviour
         CurrentState = PlayerState.Normal;
 
         characterController.enabled = false;
-        Vector3 destination = checkpointPosition;
         if (!SnapToFloor(ref destination))
         {
-            destination = runStartPosition;
+            destination = updateCheckpoint ? runStartPosition : checkpointPosition;
+            rotation = updateCheckpoint ? runStartRotation : checkpointRotation;
             SnapToFloor(ref destination);
-            checkpointRotation = runStartRotation;
         }
 
-        checkpointPosition = destination;
-        transform.SetPositionAndRotation(destination, checkpointRotation);
+        if (updateCheckpoint)
+        {
+            checkpointPosition = destination;
+            checkpointRotation = rotation;
+        }
+
+        transform.SetPositionAndRotation(destination, rotation);
         verticalVelocity = 0f;
         horizontalVelocity = Vector3.zero;
         characterController.enabled = true;
         Physics.SyncTransforms();
+        if (cachedCameraController == null) cachedCameraController = FindFirstObjectByType<CameraController>();
+        cachedCameraController?.SyncLookToTarget();
+        cachedCameraController?.AddCameraShake(1f);
         GameManager.Instance?.RegisterRespawnSafetyZone(this, destination);
     }
 

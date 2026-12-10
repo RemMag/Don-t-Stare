@@ -92,4 +92,9 @@ public sealed class Medusa : Monster
             resetRequestedForCurrentGaze = false;
         }
     }
+
+    protected override void OnProgressResetHandled()
+    {
+        resetRequestedForCurrentGaze = false;
+    }
 }

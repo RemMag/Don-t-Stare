@@ -7,6 +7,9 @@ using UnityEngine.Audio;
 [DisallowMultipleComponent]
 public sealed class AudioManager : MonoBehaviour
 {
+    private const string MusicVolumePreferenceKey = "DontStare.MusicVolume";
+    private const string EffectsVolumePreferenceKey = "DontStare.EffectsVolume";
+
     public enum FootstepSurface { Stone, Metal, Wood }
 
     [Header("Volumes")]
@@ -70,6 +73,8 @@ public sealed class AudioManager : MonoBehaviour
     private float primaryAmbienceGain = 1f;
     private float secondaryAmbienceGain;
     private float ambienceDucking = 1f;
+    private bool audioPreferencesDirty;
+    private float audioPreferencesSaveAt;
 
     public static AudioManager Instance { get; private set; }
     public float MusicVolume => musicVolume;
@@ -85,6 +90,8 @@ public sealed class AudioManager : MonoBehaviour
 
         Instance = this;
         DontDestroyOnLoad(gameObject);
+        musicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumePreferenceKey, musicVolume));
+        effectsVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(EffectsVolumePreferenceKey, effectsVolume));
         EnsureAudioSources();
         audioListener = FindFirstObjectByType<AudioListener>();
         ApplyVolumes();
@@ -112,6 +119,12 @@ public sealed class AudioManager : MonoBehaviour
 
     private void Update()
     {
+        if (audioPreferencesDirty && Time.unscaledTime >= audioPreferencesSaveAt)
+        {
+            PlayerPrefs.Save();
+            audioPreferencesDirty = false;
+        }
+
         if (Time.unscaledTime < nextOcclusionCheckTime) return;
         nextOcclusionCheckTime = Time.unscaledTime + occlusionCheckInterval;
         UpdateSpatialAudioOcclusion();
@@ -120,6 +133,8 @@ public sealed class AudioManager : MonoBehaviour
     public void SetMusicVolume(float volume)
     {
         musicVolume = Mathf.Clamp01(volume);
+        PlayerPrefs.SetFloat(MusicVolumePreferenceKey, musicVolume);
+        MarkAudioPreferencesDirty();
         if (musicSource != null)
         {
             musicSource.volume = musicVolume;
@@ -129,6 +144,8 @@ public sealed class AudioManager : MonoBehaviour
     public void SetEffectsVolume(float volume)
     {
         effectsVolume = Mathf.Clamp01(volume);
+        PlayerPrefs.SetFloat(EffectsVolumePreferenceKey, effectsVolume);
+        MarkAudioPreferencesDirty();
         if (effectsSource != null)
         {
             effectsSource.volume = 1f;
@@ -155,6 +172,29 @@ public sealed class AudioManager : MonoBehaviour
 
         if (ambienceSource != null) ambienceSource.volume = effectsVolume * primaryAmbienceGain * ambienceDucking;
         if (secondaryAmbienceSource != null) secondaryAmbienceSource.volume = effectsVolume * secondaryAmbienceGain * ambienceDucking;
+    }
+
+    private void MarkAudioPreferencesDirty()
+    {
+        audioPreferencesDirty = true;
+        audioPreferencesSaveAt = Time.unscaledTime + 0.75f;
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) SaveAudioPreferences();
+    }
+
+    private void OnApplicationQuit()
+    {
+        SaveAudioPreferences();
+    }
+
+    private void SaveAudioPreferences()
+    {
+        if (!audioPreferencesDirty) return;
+        PlayerPrefs.Save();
+        audioPreferencesDirty = false;
     }
 
     public void PlayFootstep() => PlayOneShot(playerFootstep);

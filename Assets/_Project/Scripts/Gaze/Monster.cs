@@ -66,6 +66,10 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
     private bool isMovementSoundPlaying;
     private bool warnedAboutMissingNavigation;
     private float difficultySpeedMultiplier = 1f;
+    private float difficultyNoticeMultiplier = 1f;
+    private float difficultyHearingMultiplier = 1f;
+    private float difficultyGazeGraceMultiplier = 1f;
+    private float difficultyActivationGazeMultiplier = 1f;
     private float nextFootstepTime;
     private Vector3 investigationPosition;
     private float investigationExpiresAt;
@@ -82,6 +86,7 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
 
     public float GazeRadiusPixels => gazeRadiusPixels;
     public virtual Color GazeFeedbackColor => gazeFeedbackColor;
+    public virtual float GazeProgressNormalized => 0f;
     public virtual bool RadarDetectable => radarDetectable;
     public virtual float RadarSignature => radarSignature;
     public virtual float RadarDetectionRange => radarDetectionRange;
@@ -99,8 +104,13 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
     protected virtual float FlashEventSensitivityMultiplier => flashEventSensitivity;
     protected virtual bool RequiresLineOfSightToDetectPlayer => true;
     protected float EffectivePursuitSpeed => pursuitSpeed * PursuitSpeedMultiplier * difficultySpeedMultiplier;
-    protected float EffectiveNoticeDistance => noticeDistance * NoticeDistanceMultiplier;
+    protected float EffectiveNoticeDistance => noticeDistance * NoticeDistanceMultiplier * difficultyNoticeMultiplier;
+    protected float DifficultyGazeGraceMultiplier => difficultyGazeGraceMultiplier;
+    protected float DifficultyActivationGazeMultiplier => difficultyActivationGazeMultiplier;
     protected virtual bool CanUseMovementAI => true;
+    protected virtual bool ResetsPlayerOnContact => true;
+    protected virtual bool FreezeRotationWhenWatched => false;
+    protected virtual float PursuitStoppingDistance => 0.45f;
     protected virtual float IdleScanAngleMultiplier => 1f;
     protected virtual float IdleScanSpeedMultiplier => 1f;
     protected virtual float BodySwayAngleMultiplier => 1f;
@@ -120,7 +130,10 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
     protected virtual void OnEnable()
     {
         GazeRegistry.Register(this);
-        EnsurePlayerContactCollider();
+        if (ResetsPlayerOnContact)
+        {
+            EnsurePlayerContactCollider();
+        }
         EnsureNavigationAgent();
         ConnectPlayerStealthSystems();
         SubscribeToProgressReset();
@@ -176,6 +189,7 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
         if (IsFlashStunned)
         {
             SetNavigationStopped(true);
+            navigationAgent.velocity = Vector3.zero;
             SetMovementSound(false);
             return;
         }
@@ -183,6 +197,7 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
         if (IsBeingGazedAt)
         {
             SetNavigationStopped(true);
+            navigationAgent.velocity = Vector3.zero;
             SetMovementSound(false);
             return;
         }
@@ -225,12 +240,14 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
         {
             if (isPursuing && playerTarget != null)
             {
+                navigationAgent.stoppingDistance = PursuitStoppingDistance;
                 navigationAgent.speed = EffectivePursuitSpeed;
                 navigationAgent.SetDestination(playerTarget.position);
                 nextDestinationTime = Time.time + destinationRefreshInterval / difficultySpeedMultiplier;
             }
             else if (isInvestigating)
             {
+                navigationAgent.stoppingDistance = 0.45f;
                 navigationAgent.speed = roamSpeed * difficultySpeedMultiplier;
                 if (!hasInvestigationPath)
                 {
@@ -242,7 +259,8 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
 
                     nextDestinationTime = Time.time + destinationRefreshInterval;
                 }
-                else if (!navigationAgent.hasPath || navigationAgent.remainingDistance <= navigationAgent.stoppingDistance)
+                else if (!navigationAgent.pathPending &&
+                         (!navigationAgent.hasPath || navigationAgent.remainingDistance <= navigationAgent.stoppingDistance))
                 {
                     if (investigationSearchesRemaining > 0)
                     {
@@ -259,8 +277,10 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
                     nextDestinationTime = Time.time + destinationRefreshInterval;
                 }
             }
-            else if (!navigationAgent.hasPath || navigationAgent.remainingDistance <= navigationAgent.stoppingDistance)
+            else if (!navigationAgent.pathPending &&
+                     (!navigationAgent.hasPath || navigationAgent.remainingDistance <= navigationAgent.stoppingDistance))
             {
+                navigationAgent.stoppingDistance = 0.45f;
                 navigationAgent.speed = roamSpeed * difficultySpeedMultiplier;
                 ChooseRoamDestination();
             }
@@ -304,6 +324,11 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
             return;
         }
 
+        if (IsBeingGazedAt && FreezeRotationWhenWatched)
+        {
+            return;
+        }
+
         bool moving = navigationAgent.isOnNavMesh && navigationAgent.velocity.sqrMagnitude > 0.04f;
         Vector3 facingDirection = Vector3.zero;
         if (IsBeingGazedAt && playerTarget != null)
@@ -341,7 +366,40 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
     /// <summary>Raises movement pressure as additional monster waves arrive.</summary>
     public void SetDifficultyTier(int tier)
     {
-        difficultySpeedMultiplier = 1f + Mathf.Clamp(tier, 0, 10) * 0.12f;
+        SetDifficultyTier(tier, GameManager.DifficultyLevel.Medium);
+    }
+
+    /// <summary>Applies the selected run difficulty plus escalating monster-wave pressure.</summary>
+    public void SetDifficultyTier(int tier, GameManager.DifficultyLevel difficulty)
+    {
+        float baseSpeedMultiplier;
+        switch (difficulty)
+        {
+            case GameManager.DifficultyLevel.Easy:
+                baseSpeedMultiplier = 0.85f;
+                difficultyNoticeMultiplier = 0.85f;
+                difficultyHearingMultiplier = 0.8f;
+                difficultyGazeGraceMultiplier = 1.15f;
+                difficultyActivationGazeMultiplier = 0.85f;
+                break;
+            case GameManager.DifficultyLevel.Hard:
+                baseSpeedMultiplier = 1.3f;
+                difficultyNoticeMultiplier = 1.22f;
+                difficultyHearingMultiplier = 1.3f;
+                difficultyGazeGraceMultiplier = 0.75f;
+                difficultyActivationGazeMultiplier = 1.25f;
+                break;
+            default:
+                baseSpeedMultiplier = 1f;
+                difficultyNoticeMultiplier = 1f;
+                difficultyHearingMultiplier = 1f;
+                difficultyGazeGraceMultiplier = 1f;
+                difficultyActivationGazeMultiplier = 1f;
+                break;
+        }
+
+        difficultySpeedMultiplier = baseSpeedMultiplier *
+            (1f + Mathf.Clamp(tier, 0, 10) * 0.12f);
         if (navigationAgent != null && navigationAgent.enabled)
         {
             navigationAgent.speed = isPursuing
@@ -360,7 +418,7 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
     /// <summary>Requests the shared checkpoint reset when the player physically touches this monster.</summary>
     public void NotifyPlayerTouched(PlayerController player)
     {
-        if (IsFlashStunned || player == null || playerInContact == player || !RequestProgressReset())
+        if (!ResetsPlayerOnContact || IsFlashStunned || player == null || playerInContact == player || !RequestProgressReset())
         {
             return;
         }
@@ -433,6 +491,12 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
         }
 
         SetMovementSound(false);
+        OnProgressResetHandled();
+    }
+
+    /// <summary>Hook for subclasses to clear per-encounter gaze timers after a checkpoint reset.</summary>
+    protected virtual void OnProgressResetHandled()
+    {
     }
 
     private void EnsurePlayerContactCollider()
@@ -491,13 +555,14 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
         navigationAgent.stoppingDistance = 0.45f;
         navigationAgent.autoBraking = true;
 
+        Physics.SyncTransforms();
         Collider bodyCollider = GetComponent<Collider>();
         if (bodyCollider == null)
         {
             bodyCollider = GetComponentInChildren<Collider>();
         }
 
-        if (bodyCollider != null)
+        if (bodyCollider != null && bodyCollider.bounds.size.y > 0.01f)
         {
             navigationAgent.radius = Mathf.Max(0.2f, Mathf.Min(bodyCollider.bounds.extents.x, bodyCollider.bounds.extents.z));
             navigationAgent.height = Mathf.Max(1f, bodyCollider.bounds.size.y);
@@ -606,7 +671,8 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
         }
 
         float distance = Vector3.Distance(transform.position, sourcePosition);
-        float audibleRange = hearingRange * intensity * hearingSensitivity * HearingSensitivityMultiplier;
+        float audibleRange = hearingRange * intensity * hearingSensitivity * HearingSensitivityMultiplier *
+                             difficultyHearingMultiplier;
         Vector3 sourceEarPosition = sourcePosition + Vector3.up * 0.75f;
         Vector3 listenerPosition = GazePosition;
         if (Physics.Linecast(sourceEarPosition, listenerPosition, out RaycastHit obstruction,
@@ -634,7 +700,8 @@ public abstract class Monster : MonoBehaviour, IGazeReactive
 
         Vector3 offset = GazePosition - flashPosition;
         float distance = offset.magnitude;
-        float detectionRange = Mathf.Min(deviceRange, flashDetectionRange * FlashEventSensitivityMultiplier);
+        float detectionRange = Mathf.Min(deviceRange,
+            flashDetectionRange * FlashEventSensitivityMultiplier * difficultyHearingMultiplier);
         if (distance > detectionRange || distance <= 0.01f ||
             Vector3.Angle(beamDirection, offset) > beamAngle * 0.5f)
             return false;

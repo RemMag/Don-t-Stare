@@ -185,11 +185,10 @@ public sealed class HandheldRadar : MonoBehaviour
             }
         }
 
-        Monster[] monsters = FindObjectsByType<Monster>(FindObjectsSortMode.None);
-        for (int i = 0; i < monsters.Length; i++)
+        for (int i = 0; i < GazeRegistry.MonsterCount; i++)
         {
-            Monster monster = monsters[i];
-            if (monster == null || !monster.RadarDetectable) continue;
+            Monster monster = GazeRegistry.GetMonsterAt(i);
+            if (monster == null || !monster.isActiveAndEnabled || !monster.RadarDetectable) continue;
             TrySample(monster.GetInstanceID(), ContactKind.Threat, monster.GazePosition,
                 monster.RadarDetectionRange, monster.RadarSignature, scanOrigin, monster.transform);
         }
@@ -197,7 +196,16 @@ public sealed class HandheldRadar : MonoBehaviour
         for (int i = 0; i < sampledContacts.Count; i++)
         {
             Contact sampled = sampledContacts[i];
-            int existingIndex = contacts.FindIndex(contact => contact.Id == sampled.Id);
+            int existingIndex = -1;
+            for (int c = 0; c < contacts.Count; c++)
+            {
+                if (contacts[c].Id == sampled.Id)
+                {
+                    existingIndex = c;
+                    break;
+                }
+            }
+
             if (existingIndex >= 0) contacts[existingIndex] = sampled;
             else contacts.Add(sampled);
         }

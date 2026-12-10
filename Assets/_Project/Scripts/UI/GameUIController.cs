@@ -24,9 +24,6 @@ public sealed partial class GameUIController : MonoBehaviour
     [Header("FREEPSXUI Screens")]
     [SerializeField] private bool useFreePsxUi = true;
     [SerializeField] private Texture2D freePsxMainMenu;
-    [SerializeField] private Texture2D freePsxPauseMenu;
-    [SerializeField] private Texture2D freePsxInventory;
-    [SerializeField] private Texture2D freePsxOptions;
     [SerializeField] private Texture2D freePsxQuestion;
     [SerializeField] private Texture2D freePsxTextBlock;
 
@@ -34,8 +31,42 @@ public sealed partial class GameUIController : MonoBehaviour
     [SerializeField] private Texture2D[] recordingHudFrames;
     [SerializeField, Range(1f, 30f)] private float recordingHudFramesPerSecond = 8f;
     [SerializeField] private Texture2D scanlinesOverlay;
-    [SerializeField] private Texture2D staticNoiseOverlay;
     [SerializeField] private Texture2D vignetteOverlay;
+    [SerializeField] private VhsOverlayController.PresentationSettings vhsOverlaySettings =
+        new VhsOverlayController.PresentationSettings();
+
+    [Header("Canvas Settings")]
+    [SerializeField] private Vector2 canvasReferenceResolution = new Vector2(1920f, 1080f);
+    [SerializeField, Range(0f, 1f)] private float canvasWidthHeightMatch = 0.5f;
+    [SerializeField] private int canvasSortingOrder = 20;
+
+    [Header("UI Timing")]
+    [SerializeField, Range(0f, 1f)] private float menuTitleBaseAlpha = 0.84f;
+    [SerializeField, Range(0f, 0.5f)] private float menuTitlePulseAmplitude = 0.1f;
+    [SerializeField, Min(0f)] private float menuTitlePulseSpeed = 1.35f;
+    [SerializeField, Min(0f)] private float objectiveToastDuration = 2.6f;
+    [SerializeField, Min(0.01f)] private float objectiveToastFadeInDuration = 0.12f;
+    [SerializeField, Min(0.01f)] private float objectiveToastFadeOutDuration = 0.45f;
+    [SerializeField, Min(0f)] private float emergencyFlashPulseDuration = 0.2f;
+    [SerializeField, Min(0f)] private float emergencyFlashDeniedDuration = 0.28f;
+    [SerializeField, Range(0f, 1f)] private float emergencyFlashPeakOpacity = 0.48f;
+    [SerializeField, Min(0f)] private float emergencyFlashHoldDuration = 0.035f;
+    [SerializeField, Min(0.01f)] private float emergencyFlashFadeDuration = 0.38f;
+    [SerializeField, Min(0.01f)] private float radarTransitionDuration = 0.2f;
+    [SerializeField, Min(0.01f)] private float screenFadeOutDuration = 0.28f;
+    [SerializeField, Min(0f)] private float screenFadeHoldDuration = 0.12f;
+    [SerializeField, Min(0.01f)] private float screenFadeInDuration = 0.42f;
+
+    [Header("Radar Display")]
+    [SerializeField, Range(2, 16)] private int radarGridRadius = 8;
+    [SerializeField, Min(128f)] private float radarDisplaySize = 760f;
+    [SerializeField, Range(0f, 16f)] private float radarGridSpacing = 2f;
+    [SerializeField, Range(0.1f, 0.5f)] private float radarContactRadiusRatio = 0.48f;
+    [SerializeField, Min(0f)] private float radarSweepDegreesPerSecond = 145f;
+    [SerializeField, Range(1f, 90f)] private float radarSweepWidthDegrees = 18f;
+    [SerializeField, Min(0.01f)] private float radarMazeRefreshInterval = 0.1f;
+    [SerializeField, Min(0.01f)] private float radarContactRefreshInterval = 0.12f;
+    [SerializeField, Range(64, 512)] private int radarTextureSize = 256;
 
     private static bool skipMainMenuOnNextStart;
 
@@ -57,6 +88,9 @@ public sealed partial class GameUIController : MonoBehaviour
     private GameObject settingsReturnPanel;
     private GameObject briefingReturnPanel;
     private TMP_Text pauseCheckpointText;
+    private TMP_Text difficultyLabel;
+    private Button difficultyButton;
+    private TMP_Text runTimerText;
     private TMP_Text objectiveText;
     private TMP_Text interactionPromptText;
     private GameObject objectiveToastRoot;
@@ -67,7 +101,9 @@ public sealed partial class GameUIController : MonoBehaviour
     private PixelBar flashlightBatteryBar;
     private Slider musicSlider;
     private Slider effectsSlider;
+    private Slider mouseSensitivitySlider;
     private Slider staticIntensitySlider;
+    private TMP_Text staticIntensityLabel;
     private CanvasGroup flashlightBatteryCanvasGroup;
     private TMP_Text flashlightBatteryLabel;
     private Image flashlightBatteryFill;
@@ -96,20 +132,23 @@ public sealed partial class GameUIController : MonoBehaviour
     private int lastDisplayedEmergencyFlashCharges = -1;
     private GameObject radarPanel;
     private CanvasGroup radarCanvasGroup;
+    private CanvasGroup radarEffectGroup;
     private RectTransform radarDisplayRect;
     private RectTransform radarGridRect;
     private RectTransform radarPlayerMarker;
+    private RectTransform radarFacingCone;
     private RectTransform radarContactRoot;
     private RectTransform radarSweep;
     private TMP_Text radarStatusText;
     private TMP_Text radarRangeText;
     private Image[] radarStaticBands;
     private Image[,] radarTiles;
-    private bool[,] radarTileKnown;
+    private Image[,,] radarWallEdges;
     private readonly System.Collections.Generic.List<Image> radarBlips =
         new System.Collections.Generic.List<Image>();
     private Texture2D radarDiskTexture;
     private Texture2D radarFadeTexture;
+    private Texture2D radarFacingConeTexture;
     private bool overlayReturnsToPause;
     private bool radarInterfaceOpen;
     private bool radarClosing;
@@ -119,9 +158,8 @@ public sealed partial class GameUIController : MonoBehaviour
     private float objectiveToastUntil;
     private float objectiveToastStartedAt;
     private int lastNotifiedOrbCount = -1;
+    private int lastDisplayedRunSecond = -1;
     private bool inventoryVisible;
-    private Vector2Int radarGridCenter;
-    private bool hasRadarGridCenter;
     private int lastDisplayedFlashlightBatteryPercent = -1;
     private int lastInventoryOrbCount = -1;
     private int lastInventoryOrbTotal = -1;
@@ -129,18 +167,24 @@ public sealed partial class GameUIController : MonoBehaviour
     private bool lastInventoryFlashlightState;
     private bool lastDisplayedFlashlightLow;
     private Toggle scanlineToggle;
+    private Toggle staticEnabledToggle;
+    private Toggle cameraShakeToggle;
     private TMP_Dropdown displayModeDropdown;
     private InputAction inventoryAction;
     private InputAction cancelAction;
     private InputAction submitAction;
     private InputAction newGameAction;
-    private InputAction continueAction;
     private InputAction settingsAction;
     private InputAction restartAction;
     private const string FullscreenPreference = "DontStare.Fullscreen";
-    private const int RadarGridRadius = 8;
-    private const int RadarGridSize = RadarGridRadius * 2 + 1;
-    private const float RadarSweepDegreesPerSecond = 145f;
+    private int RadarGridRadius => Mathf.Max(1, radarGridRadius);
+    private int RadarGridSize => RadarGridRadius * 2 + 1;
+    private float DefaultStaticIntensity => vhsOverlay != null
+        ? vhsOverlay.DefaultStaticIntensity
+        : vhsOverlaySettings != null ? vhsOverlaySettings.defaultStaticIntensity : 0f;
+    private float MaximumStaticIntensity => vhsOverlay != null
+        ? vhsOverlay.MaximumStaticIntensity
+        : vhsOverlaySettings != null ? vhsOverlaySettings.maximumStaticIntensity : 0f;
 
     public bool IsFullscreenRadarOpen => radarInterfaceOpen;
 
@@ -163,6 +207,7 @@ public sealed partial class GameUIController : MonoBehaviour
         }
     }
 
+    /// <summary>Builds the interface and connects the manager's state and checkpoint events.</summary>
     private void Awake()
     {
         gameManager = GameManager.Instance;
@@ -176,6 +221,7 @@ public sealed partial class GameUIController : MonoBehaviour
         }
     }
 
+    /// <summary>Finds gameplay components, configures device input, and chooses the startup screen.</summary>
     private void Start()
     {
         playerController = Object.FindFirstObjectByType<PlayerController>();
@@ -186,6 +232,11 @@ public sealed partial class GameUIController : MonoBehaviour
         }
 
         cameraController = Object.FindFirstObjectByType<CameraController>();
+        if (cameraController != null)
+        {
+            mouseSensitivitySlider?.SetValueWithoutNotify(cameraController.MouseSensitivityNormalized);
+            cameraShakeToggle?.SetIsOnWithoutNotify(cameraController.CameraShakeEnabled);
+        }
         ConfigureInputActions();
         if (playerController != null)
         {
@@ -222,6 +273,7 @@ public sealed partial class GameUIController : MonoBehaviour
         RefreshRadar();
     }
 
+    /// <summary>Processes UI input and updates the small number of displays that animate during play.</summary>
     private void Update()
     {
         RefreshFlashlightBattery();
@@ -229,18 +281,24 @@ public sealed partial class GameUIController : MonoBehaviour
         if (mainMenuVisible && menuTitleText != null)
         {
             Color titleColor = menuTitleText.color;
-            titleColor.a = 0.84f + Mathf.Sin(Time.unscaledTime * 1.35f) * 0.1f;
+            titleColor.a = Mathf.Clamp01(menuTitleBaseAlpha +
+                Mathf.Sin(Time.unscaledTime * menuTitlePulseSpeed) * menuTitlePulseAmplitude);
             menuTitleText.color = titleColor;
         }
         HandleEscapeInput();
         HandleInventoryInput();
         HandleMenuKeyboardInput();
-        RefreshInventory();
+        if (inventoryVisible)
+        {
+            RefreshInventory();
+        }
+
         RefreshRadar();
         RefreshObjectiveToast();
-        RefreshInteractionPromptVisibility();
+        RefreshRunTimer();
     }
 
+    /// <summary>Unsubscribes events, stops UI transitions, and releases temporary rendering resources.</summary>
     private void OnDestroy()
     {
         if (gameManager != null)
@@ -252,6 +310,7 @@ public sealed partial class GameUIController : MonoBehaviour
         if (mazeController != null)
         {
             mazeController.OrbCountChanged -= HandleOrbCountChanged;
+            mazeController.MonsterIntroduced -= HandleMonsterIntroduced;
         }
 
         if (handheldRadar != null)
@@ -268,7 +327,6 @@ public sealed partial class GameUIController : MonoBehaviour
         cancelAction?.Disable();
         submitAction?.Disable();
         newGameAction?.Disable();
-        continueAction?.Disable();
         settingsAction?.Disable();
         restartAction?.Disable();
 
@@ -279,6 +337,7 @@ public sealed partial class GameUIController : MonoBehaviour
 
         if (radarDiskTexture != null) Destroy(radarDiskTexture);
         if (radarFadeTexture != null) Destroy(radarFadeTexture);
+        if (radarFacingConeTexture != null) Destroy(radarFacingConeTexture);
 
         if (cameraController != null && cameraController.GetComponent<Camera>() != null)
         {

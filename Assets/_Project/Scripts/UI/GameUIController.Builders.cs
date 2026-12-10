@@ -11,6 +11,7 @@ using HeyHeyThere.PSXHorrorUIFree;
 
 public sealed partial class GameUIController
 {
+    /// <summary>Creates the canvas and builds each menu, HUD, inventory, and overlay panel.</summary>
     private void BuildInterface()
     {
         CreateCanvas();
@@ -55,7 +56,7 @@ public sealed partial class GameUIController
         BuildCredits(creditsPanel.transform);
 
         resetPanel = CreatePanel("Reset Notice");
-        BuildMessagePanel(resetPanel.transform, "YOU WERE SEEN", "Returning to your last checkpoint...");
+        BuildMessagePanel(resetPanel.transform, "YOU WERE CAUGHT", "RELOCATING TO A NEW AREA...");
 
         gameOverPanel = CreatePanel("Game Over");
         BuildGameOver(gameOverPanel.transform);
@@ -80,6 +81,7 @@ public sealed partial class GameUIController
         RefreshPanels();
     }
 
+    /// <summary>Sets up the low-resolution camera output and attaches the retro presentation overlays.</summary>
     private void BuildRetroPresentation()
     {
         cameraController = Object.FindFirstObjectByType<CameraController>();
@@ -91,12 +93,14 @@ public sealed partial class GameUIController
             gameplayCamera.gameObject.AddComponent<PlayerInteraction>();
         }
 
+        // A 480x270 scene image keeps the PS1-era resolution. Bilinear scaling
+        // smooths hard checker edges; Canvas text stays at full resolution.
         int width = 480;
         int height = 270;
         retroTexture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32)
         {
             name = "Retro First Person View",
-            filterMode = FilterMode.Point,
+            filterMode = FilterMode.Bilinear,
             antiAliasing = 1
         };
         retroTexture.Create();
@@ -126,13 +130,12 @@ public sealed partial class GameUIController
         retroImage.raycastTarget = false;
 
         if (recordingHudFrames != null && recordingHudFrames.Length > 0 && scanlinesOverlay != null &&
-            staticNoiseOverlay != null && vignetteOverlay != null)
+            vignetteOverlay != null)
         {
             vhsOverlay = GetComponent<VhsOverlayController>();
             if (vhsOverlay == null) vhsOverlay = gameObject.AddComponent<VhsOverlayController>();
             vhsOverlay.Build(canvas.transform, recordingHudFrames, recordingHudFramesPerSecond,
-                scanlinesOverlay, staticNoiseOverlay, vignetteOverlay);
-            vhsOverlay.SetScanlinesEnabled(PlayerPrefs.GetInt("DontStare.CRTScanlines", 1) == 1);
+                scanlinesOverlay, vignetteOverlay, retroTexture, vhsOverlaySettings);
         }
         else
         {
@@ -140,6 +143,7 @@ public sealed partial class GameUIController
         }
     }
 
+    /// <summary>Builds the inventory panel using the selected UI theme or the imported art.</summary>
     private void BuildInventory(Transform panel)
     {
         if (FreePsxUiEnabled)
@@ -158,9 +162,9 @@ public sealed partial class GameUIController
         RectTransform objectiveDetail = MakeThemeRect("ExaminePanel", pages[1]);
         RectTransform equipmentDetail = MakeThemeRect("ExaminePanel", pages[0]);
         LayoutElement objectiveLayout = objectiveDetail.GetComponent<LayoutElement>();
-        if (objectiveLayout != null) objectiveLayout.preferredHeight = ScaleUi(160f);
+        if (objectiveLayout != null) objectiveLayout.preferredHeight = 160f;
         LayoutElement equipmentLayout = equipmentDetail.GetComponent<LayoutElement>();
-        if (equipmentLayout != null) equipmentLayout.preferredHeight = ScaleUi(160f);
+        if (equipmentLayout != null) equipmentLayout.preferredHeight = 160f;
         inventoryOrbValue = CreateInventoryRow(objectiveDetail, "SIGNAL ORB", GetThemeSprite("Marks/item"),
             "Progress toward unlocking the exit", "0 / 0");
         inventoryFlashlightValue = CreateInventoryRow(equipmentDetail, "FLASHLIGHT", FindUiSprite("flashlight", true),
@@ -168,60 +172,97 @@ public sealed partial class GameUIController
         CreateButton(card, "CLOSE  [ I ]", CloseInventory);
     }
 
+    /// <summary>Builds a readable inventory card without duplicating labels from screen artwork.</summary>
     private void BuildFreePsxInventory(Transform panel)
     {
-        RectTransform art = CreateFreePsxBackdrop(panel, freePsxInventory);
-
-        RectTransform commandSurface = CreateFreePsxRect("Window", art);
-        commandSurface.name = "Inventory Commands";
-        commandSurface.anchorMin = new Vector2(0.06f, 0.04f);
-        commandSurface.anchorMax = new Vector2(0.46f, 0.55f);
-        commandSurface.offsetMin = Vector2.zero;
-        commandSurface.offsetMax = Vector2.zero;
-        CreateFreePsxAnchoredLabel(art, "Inventory Command Title", "FACILITY COMMANDS",
-            new Vector2(0.255f, 0.455f), new Vector2(340f, 40f), 22f,
-            TextAlignmentOptions.Center);
-        CreateFreePsxActionButton(art, "SETTINGS", new Vector2(0.255f, 0.385f),
-            new Vector2(320f, 48f), () => OpenSettings(inventoryPanel));
-        CreateFreePsxActionButton(art, "RESTART LEVEL", new Vector2(0.255f, 0.285f),
-            new Vector2(320f, 48f), RestartLevel);
-        CreateFreePsxActionButton(art, "RETURN TO GAME", new Vector2(0.255f, 0.185f),
-            new Vector2(320f, 48f), CloseInventory);
-
-        CreateFreePsxAnchoredLabel(art, "Inventory Title", "FIELD INVENTORY",
-            new Vector2(0.715f, 0.82f), new Vector2(760f, 58f), 34f,
-            TextAlignmentOptions.Center);
-        CreateFreePsxAnchoredLabel(art, "Orb Inventory Label", "SIGNAL ORBS RECOVERED",
-            new Vector2(0.56f, 0.695f), new Vector2(510f, 44f), 22f);
-        inventoryOrbValue = CreateFreePsxAnchoredLabel(art, "Orb Inventory Value", "0 / 0",
-            new Vector2(0.865f, 0.695f), new Vector2(210f, 44f), 24f,
-            TextAlignmentOptions.Right, new Color(0.9f, 0.28f, 0.18f, 1f));
-        CreateFreePsxAnchoredLabel(art, "Flashlight Inventory Label", "FLASHLIGHT BATTERY",
-            new Vector2(0.56f, 0.595f), new Vector2(510f, 44f), 22f);
-        inventoryFlashlightValue = CreateFreePsxAnchoredLabel(art, "Flashlight Inventory Value", "100%  OFF",
-            new Vector2(0.865f, 0.595f), new Vector2(210f, 44f), 24f,
-            TextAlignmentOptions.Right, new Color(0.87f, 0.77f, 0.48f, 1f));
-        CreateFreePsxAnchoredLabel(art, "Checkpoint Inventory Label", "LAST CHECKPOINT",
-            new Vector2(0.56f, 0.495f), new Vector2(510f, 44f), 22f);
-        inventoryCheckpointValue = CreateFreePsxAnchoredLabel(art, "Checkpoint Inventory Value",
-            gameManager != null ? gameManager.CurrentCheckpointName : "STARTING AREA",
-            new Vector2(0.865f, 0.495f), new Vector2(230f, 44f), 18f,
-            TextAlignmentOptions.Right, new Color(0.78f, 0.77f, 0.7f, 1f));
+        RectTransform card = CreateCard(panel, 820f, 800f);
+        CreateLabel(card, "FIELD INVENTORY", 36f, 62f);
+        CreateLabel(card, "MISSION STATUS  /  EQUIPMENT", 16f, 34f,
+            color: new Color(0.59f, 0.66f, 0.63f));
+        CreateThemeDivider(card);
+        inventoryOrbValue = CreateInventoryRow(card, "SIGNAL ORB", GetThemeSprite("Marks/item"),
+            "Progress toward unlocking the exit", "0 / 0");
+        inventoryFlashlightValue = CreateInventoryRow(card, "FLASHLIGHT", FindUiSprite("flashlight", true),
+            "Illuminates dark areas; battery-powered", "100%");
+        inventoryCheckpointValue = CreateLabel(card, "LAST CHECKPOINT  /  " +
+            (gameManager != null ? gameManager.CurrentCheckpointName : "STARTING AREA"),
+            18f, 46f, TextAlignmentOptions.Left, new Color(0.82f, 0.76f, 0.64f, 1f));
+        CreateButton(card, "SETTINGS", () => OpenSettings(inventoryPanel));
+        CreateButton(card, "RESTART LEVEL", RestartLevel);
+        CreateButton(card, "RETURN TO GAME", CloseInventory);
         lastInventoryCheckpointName = null;
     }
 
+    /// <summary>Creates one content page per tab and returns the page transforms in tab order.</summary>
     private RectTransform[] CreateThemeTabs(Transform parent, params string[] labels)
     {
         if (FreePsxUiEnabled)
         {
             RectTransform[] freePages = new RectTransform[labels.Length];
+            Button[] tabButtons = new Button[labels.Length];
+            TMP_Text[] tabLabels = new TMP_Text[labels.Length];
+            RectTransform freeTabsRect = CreateRect("FREEPSX Tabs", parent).GetComponent<RectTransform>();
+            LayoutElement freeTabsLayout = freeTabsRect.gameObject.AddComponent<LayoutElement>();
+            freeTabsLayout.preferredHeight = 500f;
+            freeTabsLayout.flexibleHeight = 1f;
+            VerticalLayoutGroup freeTabsGroup = freeTabsRect.gameObject.AddComponent<VerticalLayoutGroup>();
+            freeTabsGroup.spacing = 8f;
+            freeTabsGroup.childControlWidth = true;
+            freeTabsGroup.childControlHeight = true;
+            freeTabsGroup.childForceExpandWidth = true;
+            freeTabsGroup.childForceExpandHeight = false;
+
+            RectTransform freeBar = CreateRect("Tab Buttons", freeTabsRect).GetComponent<RectTransform>();
+            LayoutElement freeBarLayout = freeBar.gameObject.AddComponent<LayoutElement>();
+            freeBarLayout.preferredHeight = 48f;
+            HorizontalLayoutGroup barGroup = freeBar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            barGroup.spacing = 8f;
+            barGroup.childControlWidth = true;
+            barGroup.childControlHeight = true;
+            barGroup.childForceExpandWidth = true;
+            barGroup.childForceExpandHeight = true;
+
+            RectTransform pageHost = CreateRect("Tab Pages", freeTabsRect).GetComponent<RectTransform>();
+            LayoutElement pageHostLayout = pageHost.gameObject.AddComponent<LayoutElement>();
+            pageHostLayout.minHeight = 0f;
+            pageHostLayout.flexibleHeight = 1f;
+
             for (int i = 0; i < labels.Length; i++)
             {
-                freePages[i] = CreateRect(labels[i] + " Page", parent).GetComponent<RectTransform>();
+                freePages[i] = CreateRect(labels[i] + " Page", pageHost).GetComponent<RectTransform>();
                 StretchToParent(freePages[i]);
                 freePages[i].gameObject.SetActive(i == 0);
+                VerticalLayoutGroup pageLayout = freePages[i].gameObject.AddComponent<VerticalLayoutGroup>();
+                pageLayout.padding = new RectOffset(8, 8, 8, 8);
+                pageLayout.spacing = 8f;
+                pageLayout.childAlignment = TextAnchor.MiddleCenter;
+                pageLayout.childControlWidth = true;
+                pageLayout.childControlHeight = true;
+                pageLayout.childForceExpandWidth = true;
+                pageLayout.childForceExpandHeight = false;
             }
 
+            void SelectPage(int selectedIndex)
+            {
+                for (int pageIndex = 0; pageIndex < freePages.Length; pageIndex++)
+                {
+                    freePages[pageIndex].gameObject.SetActive(pageIndex == selectedIndex);
+                    tabLabels[pageIndex].text = (pageIndex == selectedIndex ? ">> " : "  ") + labels[pageIndex];
+                }
+            }
+
+            for (int i = 0; i < labels.Length; i++)
+            {
+                int tabIndex = i;
+                tabButtons[i] = CreateFreePsxButton(freeBar, labels[i], () => SelectPage(tabIndex));
+                LayoutElement buttonLayout = tabButtons[i].GetComponent<LayoutElement>();
+                buttonLayout.preferredWidth = 0f;
+                buttonLayout.flexibleWidth = 1f;
+                buttonLayout.preferredHeight = 48f;
+                tabLabels[i] = tabButtons[i].GetComponentInChildren<TMP_Text>(true);
+            }
+
+            SelectPage(0);
             return freePages;
         }
 
@@ -229,13 +270,13 @@ public sealed partial class GameUIController
         tabsRect.name = "PSX Tabs";
         LayoutElement tabsLayout = tabsRect.GetComponent<LayoutElement>();
         if (tabsLayout == null) tabsLayout = tabsRect.gameObject.AddComponent<LayoutElement>();
-        tabsLayout.preferredHeight = ScaleUi(320f);
+        tabsLayout.preferredHeight = 320f;
         tabsLayout.flexibleHeight = 1f;
 
         VerticalLayoutGroup tabsGroup = tabsRect.GetComponent<VerticalLayoutGroup>();
         if (tabsGroup != null)
         {
-            tabsGroup.spacing = ScaleUi(6f);
+            tabsGroup.spacing = 6f;
             tabsGroup.childControlHeight = true;
             tabsGroup.childForceExpandHeight = false;
         }
@@ -247,7 +288,7 @@ public sealed partial class GameUIController
 
         LayoutElement barLayout = bar.GetComponent<LayoutElement>();
         if (barLayout == null) barLayout = bar.gameObject.AddComponent<LayoutElement>();
-        barLayout.preferredHeight = ScaleUi(44f);
+        barLayout.preferredHeight = 44f;
         barLayout.flexibleHeight = 0f;
         LayoutElement pagesLayout = pages.GetComponent<LayoutElement>();
         if (pagesLayout == null) pagesLayout = pages.gameObject.AddComponent<LayoutElement>();
@@ -279,9 +320,9 @@ public sealed partial class GameUIController
             foreach (Transform oldChild in result[i]) Destroy(oldChild.gameObject);
             VerticalLayoutGroup pageLayout = result[i].GetComponent<VerticalLayoutGroup>();
             if (pageLayout == null) pageLayout = result[i].gameObject.AddComponent<VerticalLayoutGroup>();
-            pageLayout.padding = new RectOffset(Mathf.RoundToInt(ScaleUi(8f)), Mathf.RoundToInt(ScaleUi(8f)),
-                Mathf.RoundToInt(ScaleUi(8f)), Mathf.RoundToInt(ScaleUi(8f)));
-            pageLayout.spacing = ScaleUi(8f);
+            pageLayout.padding = new RectOffset(Mathf.RoundToInt(8f), Mathf.RoundToInt(8f),
+                Mathf.RoundToInt(8f), Mathf.RoundToInt(8f));
+            pageLayout.spacing = 8f;
             pageLayout.childAlignment = TextAnchor.MiddleCenter;
             pageLayout.childControlWidth = true;
             pageLayout.childControlHeight = true;
@@ -294,15 +335,16 @@ public sealed partial class GameUIController
         return result;
     }
 
+    /// <summary>Creates a themed inventory row with an icon, item name, and current value.</summary>
     private TMP_Text CreateInventoryRow(Transform parent, string itemName, Sprite icon,
         string detail, string value)
     {
         GameObject row = CreateRect(itemName + " Inventory Row", parent);
         LayoutElement rowLayout = row.AddComponent<LayoutElement>();
-        rowLayout.preferredHeight = ScaleUi(100f);
+        rowLayout.preferredHeight = 100f;
         HorizontalLayoutGroup rowGroup = row.AddComponent<HorizontalLayoutGroup>();
         rowGroup.childAlignment = TextAnchor.MiddleLeft;
-        rowGroup.spacing = ScaleUi(14f);
+        rowGroup.spacing = 14f;
         rowGroup.childControlWidth = true;
         rowGroup.childControlHeight = true;
         rowGroup.childForceExpandWidth = false;
@@ -313,16 +355,16 @@ public sealed partial class GameUIController
         LayoutElement slotLayout = slot.GetComponent<LayoutElement>();
         if (slotLayout == null) slotLayout = slot.gameObject.AddComponent<LayoutElement>();
         slotLayout.ignoreLayout = false;
-        slotLayout.preferredWidth = ScaleUi(90f);
-        slotLayout.preferredHeight = ScaleUi(90f);
-        slot.sizeDelta = new Vector2(ScaleUi(90f), ScaleUi(90f));
+        slotLayout.preferredWidth = 90f;
+        slotLayout.preferredHeight = 90f;
+        slot.sizeDelta = new Vector2(90f, 90f);
 
         GameObject iconObject = CreateRect("Item Icon", slot);
         RectTransform iconRect = iconObject.GetComponent<RectTransform>();
         iconRect.anchorMin = Vector2.zero;
         iconRect.anchorMax = Vector2.one;
-        iconRect.offsetMin = new Vector2(ScaleUi(12f), ScaleUi(12f));
-        iconRect.offsetMax = new Vector2(-ScaleUi(12f), -ScaleUi(12f));
+        iconRect.offsetMin = new Vector2(12f, 12f);
+        iconRect.offsetMax = new Vector2(-12f, -12f);
         Image iconImage = iconObject.AddComponent<Image>();
         iconImage.sprite = icon;
         iconImage.enabled = icon != null;
@@ -334,11 +376,11 @@ public sealed partial class GameUIController
         GameObject textColumn = CreateRect("Item Details", row.transform);
         LayoutElement textColumnLayout = textColumn.AddComponent<LayoutElement>();
         textColumnLayout.flexibleWidth = 1f;
-        textColumnLayout.preferredWidth = ScaleUi(330f);
-        textColumnLayout.preferredHeight = ScaleUi(86f);
+        textColumnLayout.preferredWidth = 330f;
+        textColumnLayout.preferredHeight = 86f;
         VerticalLayoutGroup textLayout = textColumn.AddComponent<VerticalLayoutGroup>();
         textLayout.childAlignment = TextAnchor.MiddleLeft;
-        textLayout.spacing = ScaleUi(3f);
+        textLayout.spacing = 3f;
         textLayout.childControlWidth = true;
         textLayout.childControlHeight = true;
         textLayout.childForceExpandWidth = true;
@@ -351,19 +393,20 @@ public sealed partial class GameUIController
         LayoutElement countLayout = count.transform.parent.GetComponent<LayoutElement>();
         if (countLayout != null)
         {
-            countLayout.preferredWidth = ScaleUi(185f);
+            countLayout.preferredWidth = 185f;
             countLayout.flexibleWidth = 0f;
         }
         return count;
     }
 
+    /// <summary>Adds the theme's standard visual divider to a menu panel.</summary>
     private void CreateThemeDivider(Transform parent)
     {
         RectTransform divider = MakeThemeRect("Separator", parent);
         divider.name = "PSX UI Divider";
         LayoutElement layout = divider.GetComponent<LayoutElement>();
         if (layout == null) layout = divider.gameObject.AddComponent<LayoutElement>();
-        layout.preferredHeight = ScaleUi(8f);
+        layout.preferredHeight = 8f;
     }
 
 }

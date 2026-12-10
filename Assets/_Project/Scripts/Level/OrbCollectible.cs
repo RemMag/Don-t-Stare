@@ -18,6 +18,12 @@ public sealed class OrbCollectible : MonoBehaviour, IInteractable
         mazeController = owner;
         initialScale = transform.localScale;
         animationPhase = Random.Range(0f, Mathf.PI * 2f);
+        SphereCollider sphere = GetComponent<SphereCollider>();
+        if (sphere != null)
+        {
+            sphere.isTrigger = true;
+            sphere.radius = Mathf.Max(sphere.radius, 0.85f);
+        }
     }
 
     private void Update()

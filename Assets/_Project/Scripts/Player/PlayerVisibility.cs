@@ -22,7 +22,7 @@ public sealed class PlayerVisibility : MonoBehaviour
                 : 1f;
             if (playerController != null && playerController.IsSprinting)
                 exposure *= sprintVisibilityMultiplier;
-            if (Time.unscaledTime < flashExposureEndsAt)
+            if (Time.time < flashExposureEndsAt)
                 exposure = Mathf.Max(exposure, flashExposureMultiplier);
             return exposure;
         }
@@ -66,6 +66,6 @@ public sealed class PlayerVisibility : MonoBehaviour
     public void ExposeToFlash(float duration)
     {
         if (duration <= 0f) return;
-        flashExposureEndsAt = Mathf.Max(flashExposureEndsAt, Time.unscaledTime + duration);
+        flashExposureEndsAt = Mathf.Max(flashExposureEndsAt, Time.time + duration);
     }
 }

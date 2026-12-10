@@ -35,6 +35,10 @@ public sealed class ProceduralMazeController : MonoBehaviour
     [SerializeField, Range(3, 12)] private int orbCount = 6;
     [SerializeField, Range(0f, 0.5f)] private float flashlightChargePerOrb = 0.18f;
 
+    [Header("Emergency Flash Cells")]
+    [SerializeField, Range(0, 4)] private int emergencyFlashCellCount = 1;
+    [SerializeField, Range(1, 10)] private int chargesPerEmergencyFlashCell = 3;
+
     [Header("Legacy Dungeon Overrides (unused in the industrial scene)")]
     [SerializeField] private Material dungeonWallMaterial;
     [SerializeField] private Material[] wallVariationMaterials;
@@ -74,15 +78,14 @@ public sealed class ProceduralMazeController : MonoBehaviour
     [SerializeField] private Material zombieMutantUrpMaterial;
     [SerializeField, Min(0.5f)] private float importedMonsterHeight = 2.2f;
 
-    [Header("Monster Arrival Times")]
-    [SerializeField, Min(10f)] private float shyGhostArrivalSeconds = 45f;
-    [SerializeField, Min(20f)] private float attentionSeekerArrivalSeconds = 100f;
-    [SerializeField, Min(30f)] private float weepingAngelArrivalSeconds = 180f;
-
     [Header("Monster Spawn Safety")]
     [SerializeField, Min(1f)] private float monsterSpawnMinimumPlayerDistance = 24f;
     [SerializeField, Min(1f)] private float monsterSpawnMaximumPlayerDistance = 42f;
     [SerializeField, Min(1f)] private float monsterSpawnMinimumRespawnDistance = 16f;
+
+    [Header("Caught Respawn")]
+    [SerializeField, Min(0f)] private float caughtRespawnMinimumDistance = 8f;
+    [SerializeField, Min(0f)] private float caughtRespawnMonsterSafetyDistance = 12f;
 
     private static readonly Vector2Int[] Directions =
     {
@@ -154,6 +157,75 @@ public sealed class ProceduralMazeController : MonoBehaviour
     public bool AllOrbsCollected => collectedOrbCount >= spawnedOrbs.Count;
     public Vector2Int ExitTile => solutionPath.Count > 0 ? solutionPath[solutionPath.Count - 1] : Vector2Int.zero;
     public IReadOnlyList<OrbCollectible> Orbs => spawnedOrbs;
+
+    /// <summary>Selects a random open map tile away from the caught position and active monsters.</summary>
+    public bool TryGetRandomCaughtRespawnPoint(Vector3 caughtPosition, out Vector3 position,
+        out Quaternion rotation)
+    {
+        position = Vector3.zero;
+        rotation = Quaternion.identity;
+        if (openTiles.Count == 0 || runtimeMazeRoot == null || random == null)
+        {
+            return false;
+        }
+
+        Vector2Int selectedTile = Vector2Int.zero;
+        int safeCandidateCount = 0;
+        float bestFallbackScore = float.NegativeInfinity;
+        Vector2Int fallbackTile = Vector2Int.zero;
+
+        for (int i = 0; i < openTiles.Count; i++)
+        {
+            Vector2Int candidate = openTiles[i];
+            if (occupiedDecorationTiles.Contains(candidate)) continue;
+
+            Vector3 candidatePosition = TileToWorld(candidate, 0.1f);
+            float distanceFromCaught = Vector3.Distance(candidatePosition, caughtPosition);
+            float nearestMonsterDistance = GetNearestActiveMonsterDistance(candidatePosition);
+            float fallbackScore = Mathf.Min(distanceFromCaught, nearestMonsterDistance);
+            if (fallbackScore > bestFallbackScore)
+            {
+                bestFallbackScore = fallbackScore;
+                fallbackTile = candidate;
+            }
+
+            if (distanceFromCaught < caughtRespawnMinimumDistance ||
+                nearestMonsterDistance < caughtRespawnMonsterSafetyDistance)
+            {
+                continue;
+            }
+
+            safeCandidateCount++;
+            if (random.Next(safeCandidateCount) == 0)
+            {
+                selectedTile = candidate;
+            }
+        }
+
+        if (safeCandidateCount == 0)
+        {
+            if (bestFallbackScore == float.NegativeInfinity) return false;
+            selectedTile = fallbackTile;
+        }
+
+        position = TileToWorld(selectedTile, 0.1f);
+        rotation = Quaternion.Euler(0f, random.Next(4) * 90f, 0f);
+        return true;
+    }
+
+    private float GetNearestActiveMonsterDistance(Vector3 position)
+    {
+        float nearestDistance = float.PositiveInfinity;
+        for (int i = 0; i < spawnedMonsters.Count; i++)
+        {
+            Monster monster = spawnedMonsters[i];
+            if (monster == null || !monster.isActiveAndEnabled) continue;
+            float distance = Vector3.Distance(position, monster.transform.position);
+            if (distance < nearestDistance) nearestDistance = distance;
+        }
+
+        return nearestDistance;
+    }
     public event Action<string> MonsterIntroduced;
     public event Action<int, int> OrbCountChanged;
     public event Action<OrbCollectible> OrbCollected;
@@ -287,6 +359,7 @@ public sealed class ProceduralMazeController : MonoBehaviour
         CreateCheckpoint();
         CreateExit();
         SpawnOrbs();
+        SpawnEmergencyFlashCells();
         BuildRuntimeNavMesh();
         SpawnInitialMedusa();
         ConfigureDarkMazeLighting();
@@ -1265,7 +1338,9 @@ public sealed class ProceduralMazeController : MonoBehaviour
     {
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
         // Keep dark corners atmospheric while making the Industrial wall and floor textures readable.
-        RenderSettings.ambientLight = new Color(0.065f, 0.07f, 0.078f);
+        // A little cool fill keeps unlit maze surfaces visible after PSX color
+        // quantization, while leaving the flashlight clearly brighter.
+        RenderSettings.ambientLight = new Color(0.12f, 0.13f, 0.15f);
         RenderSettings.ambientIntensity = 1f;
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
@@ -1542,6 +1617,114 @@ public sealed class ProceduralMazeController : MonoBehaviour
         OrbCountChanged?.Invoke(collectedOrbCount, spawnedOrbs.Count);
     }
 
+    /// <summary>Places rechargeable flash cells along the solution route, away from the start and exit.</summary>
+    private void SpawnEmergencyFlashCells()
+    {
+        if (runtimeMazeRoot == null || solutionPath.Count < 5 || orbMaterial == null) return;
+
+        int count = Mathf.Clamp(emergencyFlashCellCount, 0, 4);
+        HashSet<Vector2Int> reservedTiles = new HashSet<Vector2Int>();
+        Vector3 startPosition = TileToWorld(CellToTile(Vector2Int.zero), 0f);
+        Vector3 exitPosition = TileToWorld(ExitTile, 0f);
+
+        for (int cellIndex = 0; cellIndex < count; cellIndex++)
+        {
+            Vector2Int selectedTile = Vector2Int.zero;
+            bool foundTile = false;
+            int firstRouteIndex = 2;
+            int lastRouteIndex = solutionPath.Count - 3;
+
+            for (int attempt = 0; attempt < 120; attempt++)
+            {
+                int routeIndex = random.Next(firstRouteIndex, lastRouteIndex + 1);
+                Vector2Int candidate = solutionPath[routeIndex];
+                Vector3 candidatePosition = TileToWorld(candidate, 0f);
+                if (reservedTiles.Contains(candidate) || occupiedDecorationTiles.Contains(candidate) ||
+                    Vector3.Distance(candidatePosition, startPosition) < 8f ||
+                    Vector3.Distance(candidatePosition, exitPosition) < 6f ||
+                    IsTooCloseToOrb(candidatePosition))
+                {
+                    continue;
+                }
+
+                selectedTile = candidate;
+                foundTile = true;
+                break;
+            }
+
+            if (!foundTile)
+            {
+                for (int attempt = 0; attempt < openTiles.Count; attempt++)
+                {
+                    Vector2Int candidate = openTiles[random.Next(openTiles.Count)];
+                    Vector3 candidatePosition = TileToWorld(candidate, 0f);
+                    if (reservedTiles.Contains(candidate) || occupiedDecorationTiles.Contains(candidate) ||
+                        Vector3.Distance(candidatePosition, startPosition) < 8f ||
+                        Vector3.Distance(candidatePosition, exitPosition) < 6f ||
+                        IsTooCloseToOrb(candidatePosition))
+                    {
+                        continue;
+                    }
+
+                    selectedTile = candidate;
+                    foundTile = true;
+                    break;
+                }
+            }
+
+            if (!foundTile) break;
+            reservedTiles.Add(selectedTile);
+
+            GameObject cellObject = new GameObject("Emergency Flash Cell");
+            cellObject.transform.SetParent(runtimeMazeRoot.transform, false);
+            cellObject.transform.position = TileToWorld(selectedTile, 0.48f);
+            cellObject.transform.rotation = Quaternion.Euler(0f, random.Next(0, 360), 0f);
+            SphereCollider pickupCollider = cellObject.AddComponent<SphereCollider>();
+            pickupCollider.isTrigger = true;
+            pickupCollider.radius = 0.8f;
+            cellObject.AddComponent<EmergencyFlashCell>().Configure(chargesPerEmergencyFlashCell);
+
+            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            body.name = "Glowing Cell Body";
+            body.transform.SetParent(cellObject.transform, false);
+            body.transform.localScale = new Vector3(0.34f, 0.48f, 0.34f);
+            Collider bodyCollider = body.GetComponent<Collider>();
+            if (bodyCollider != null) bodyCollider.enabled = false;
+
+            Renderer cellRenderer = body.GetComponent<Renderer>();
+            if (cellRenderer != null)
+            {
+                cellRenderer.sharedMaterial = orbMaterial;
+                MaterialPropertyBlock cellProperties = new MaterialPropertyBlock();
+                Color cellColor = new Color(1f, 0.43f, 0.12f);
+                cellProperties.SetColor("_BaseColor", cellColor);
+                cellProperties.SetColor("_Color", cellColor);
+                cellProperties.SetColor("_EmissionColor", cellColor * 2.8f);
+                cellRenderer.SetPropertyBlock(cellProperties);
+            }
+
+            Light glow = cellObject.AddComponent<Light>();
+            glow.type = LightType.Point;
+            glow.color = new Color(1f, 0.38f, 0.1f);
+            glow.intensity = 1.8f;
+            glow.range = 3.2f;
+            glow.shadows = LightShadows.None;
+        }
+    }
+
+    private bool IsTooCloseToOrb(Vector3 position)
+    {
+        float minimumDistanceSquared = tileSize * tileSize * 4f;
+        for (int i = 0; i < spawnedOrbs.Count; i++)
+        {
+            OrbCollectible orb = spawnedOrbs[i];
+            if (orb != null && (orb.transform.position - position).sqrMagnitude < minimumDistanceSquared)
+                return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Called by an orb when the player touches it.</summary>
     public void CollectOrb(OrbCollectible orb)
     {
@@ -1618,21 +1801,25 @@ public sealed class ProceduralMazeController : MonoBehaviour
 
     private void SpawnDueMonsterWave()
     {
-        if (nextMonsterWave == 0 && elapsedSeconds >= shyGhostArrivalSeconds)
+        if (gameManager == null || nextMonsterWave >= 3) return;
+
+        float arrivalTime = gameManager.MonsterSpawnIntervalSeconds * (nextMonsterWave + 1);
+        if (elapsedSeconds < arrivalTime) return;
+
+        if (nextMonsterWave == 0)
         {
             SpawnMonsterNearPlayer<ShyGhost>("Shy Ghost", new Color(0.55f, 0.85f, 0.9f));
-            StartNextDifficultyTier();
         }
-        else if (nextMonsterWave == 1 && elapsedSeconds >= attentionSeekerArrivalSeconds)
+        else if (nextMonsterWave == 1)
         {
             SpawnMonsterNearPlayer<AttentionSeeker>("Attention Seeker", new Color(0.86f, 0.66f, 0.35f));
-            StartNextDifficultyTier();
         }
-        else if (nextMonsterWave == 2 && elapsedSeconds >= weepingAngelArrivalSeconds)
+        else
         {
             SpawnMonsterNearPlayer<WeepingAngel>("Weeping Angel", new Color(0.72f, 0.76f, 0.84f));
-            StartNextDifficultyTier();
         }
+
+        StartNextDifficultyTier();
     }
 
     private void StartNextDifficultyTier()
@@ -1643,7 +1830,8 @@ public sealed class ProceduralMazeController : MonoBehaviour
         {
             if (spawnedMonsters[i] != null)
             {
-                spawnedMonsters[i].SetDifficultyTier(difficultyTier);
+                spawnedMonsters[i].SetDifficultyTier(difficultyTier,
+                    gameManager != null ? gameManager.CurrentDifficulty : GameManager.DifficultyLevel.Medium);
             }
         }
     }
@@ -1727,7 +1915,8 @@ public sealed class ProceduralMazeController : MonoBehaviour
         monsterObject.transform.position = position;
 
         T monster = monsterObject.AddComponent<T>();
-        monster.SetDifficultyTier(difficultyTier);
+        monster.SetDifficultyTier(difficultyTier,
+            gameManager != null ? gameManager.CurrentDifficulty : GameManager.DifficultyLevel.Medium);
         if (visualPrefab != null)
         {
             GameObject visual = Instantiate(visualPrefab, monsterObject.transform, false);

@@ -11,6 +11,7 @@ using HeyHeyThere.PSXHorrorUIFree;
 
 public sealed partial class GameUIController
 {
+    /// <summary>Builds the main menu using the imported artwork or the selected UI theme.</summary>
     private void BuildMainMenu(Transform panel)
     {
         if (FreePsxUiEnabled)
@@ -24,8 +25,12 @@ public sealed partial class GameUIController
                 TextAlignmentOptions.Center, new Color(0.28f, 0.12f, 0.09f, 1f));
             CreateFreePsxHotspot(art, "NEW GAME", new Vector2(0.31f, 0.335f),
                 new Vector2(0.44f, 0.075f), ShowNewGameBriefing);
-            CreateFreePsxHotspot(art, "LOAD GAME", new Vector2(0.31f, 0.445f),
-                new Vector2(0.44f, 0.075f), ContinueFromMainMenu);
+            Button loadGameUnavailable = CreateFreePsxHotspot(art, "LOAD GAME", new Vector2(0.31f, 0.445f),
+                new Vector2(0.44f, 0.075f), null);
+            loadGameUnavailable.interactable = false;
+            CreateFreePsxAnchoredLabel(art, "No Save Data Label", "NO SAVE DATA",
+                new Vector2(0.59f, 0.445f), new Vector2(300f, 38f), 15f,
+                TextAlignmentOptions.Center, new Color(0.7f, 0.4f, 0.33f, 0.92f));
             CreateFreePsxHotspot(art, "OPTIONS", new Vector2(0.31f, 0.56f),
                 new Vector2(0.44f, 0.075f), () => OpenSettings(mainMenuPanel));
             CreateFreePsxHotspot(art, "CREDITS", new Vector2(0.31f, 0.68f),
@@ -46,105 +51,86 @@ public sealed partial class GameUIController
         ConfigureCenteredMenuButtons(card, 520f);
     }
 
+    /// <summary>Builds audio, display, and camcorder controls for the settings menu.</summary>
     private void BuildSettings(Transform panel)
     {
-        if (FreePsxUiEnabled)
-        {
-            BuildFreePsxSettings(panel);
-            return;
-        }
-
-        RectTransform card = CreateCard(panel, 720f, 740f);
+        RectTransform card = FreePsxUiEnabled
+            ? CreateCard(panel, 820f, 840f)
+            : CreateCard(panel, 720f, 740f);
         CreateLabel(card, "FACILITY OPTIONS", 40f, 64f);
         CreateThemeDivider(card);
-        RectTransform[] pages = CreateThemeTabs(card, "AUDIO", "DISPLAY");
+        RectTransform[] pages = CreateThemeTabs(card, "AUDIO", "DISPLAY", "CAMERA");
 
         CreateLabel(pages[0], "MUSIC LEVEL", 18f, 30f, TextAlignmentOptions.Left);
         musicSlider = CreateSlider(pages[0], 0.35f, SetMusicVolume, true);
         CreateLabel(pages[0], "SOUND AND AMBIENCE", 18f, 30f, TextAlignmentOptions.Left);
         effectsSlider = CreateSlider(pages[0], 0.8f, SetEffectsVolume, true);
+        CreateLabel(pages[0], "MOUSE SENSITIVITY", 18f, 30f, TextAlignmentOptions.Left);
+        mouseSensitivitySlider = CreateSlider(pages[0],
+            PlayerPrefs.GetFloat(CameraController.MouseSensitivityPreferenceKey, 0.22f),
+            SetMouseSensitivity, true);
 
         CreateLabel(pages[1], "DISPLAY", 18f, 30f, TextAlignmentOptions.Left);
-        scanlineToggle = CreateThemeToggle(pages[1], "CRT SCANLINES", PlayerPrefs.GetInt("DontStare.CRTScanlines", 1) == 1,
+        scanlineToggle = CreateThemeToggle(pages[1], "CRT SCANLINES",
+            PlayerPrefs.GetInt(VhsOverlayController.ScanlinesPreferenceKey, 1) == 1,
             false, null, SetScanlinesEnabled);
-        CreateLabel(pages[1], "STATIC EFFECT INTENSITY", 18f, 30f, TextAlignmentOptions.Left);
-        staticIntensitySlider = CreateSlider(pages[1], GetStaticIntensityPreference(), SetStaticIntensity, true);
-        staticIntensitySlider.maxValue = 0.25f;
-        displayModeDropdown = MakeThemeRect("Dropdown", pages[1]).GetComponent<TMP_Dropdown>();
-        if (displayModeDropdown != null)
+        staticEnabledToggle = CreateThemeToggle(pages[1], "PIXEL STATIC",
+            GetStaticEnabledPreference(), false, null, SetStaticEffectsEnabled);
+        float savedStaticIntensity = GetStaticIntensityPreference();
+        staticIntensityLabel = CreateLabel(pages[1], "STATIC INTENSITY / 100%", 18f, 30f,
+            TextAlignmentOptions.Left);
+        UpdateStaticIntensityLabel(savedStaticIntensity);
+        staticIntensitySlider = CreateSlider(pages[1], savedStaticIntensity, SetStaticIntensity, true);
+        staticIntensitySlider.maxValue = MaximumStaticIntensity;
+        cameraShakeToggle = CreateThemeToggle(pages[1], "CAMERA SHAKE",
+            PlayerPrefs.GetInt(CameraController.CameraShakePreferenceKey, 1) == 1,
+            false, null, SetCameraShakeEnabled);
+
+        CreateLabel(pages[2], "CAMCORDER NIGHT VISION  /  HOLD RIGHT MOUSE", 18f, 34f,
+            TextAlignmentOptions.Left);
+        CreateLabel(pages[2], "IMAGE AMPLIFICATION", 17f, 28f, TextAlignmentOptions.Left);
+        CreateSlider(pages[2], PlayerPrefs.GetFloat(
+            VhsOverlayController.NightVisionIntensityPreferenceKey, 0.72f),
+            SetNightVisionIntensity, true);
+        CreateLabel(pages[2], "ELECTRONIC GRAIN", 17f, 28f, TextAlignmentOptions.Left);
+        CreateSlider(pages[2], PlayerPrefs.GetFloat(
+            VhsOverlayController.NightVisionGrainPreferenceKey, 0.38f),
+            SetNightVisionGrain, true);
+        CreateLabel(pages[2], "MONSTER INTERFERENCE", 17f, 28f, TextAlignmentOptions.Left);
+        CreateSlider(pages[2], PlayerPrefs.GetFloat(
+            VhsOverlayController.NightVisionInterferencePreferenceKey, 0.55f),
+            SetNightVisionInterference, true);
+        CreateThemeToggle(pages[2], "PROXIMITY FLICKER",
+            PlayerPrefs.GetInt(VhsOverlayController.NightVisionFlickerPreferenceKey, 1) == 1,
+            false, null, SetNightVisionFlicker);
+        if (FreePsxUiEnabled)
         {
-            if (displayModeDropdown.captionText != null) displayModeDropdown.captionText.fontSize = 18f;
-            if (displayModeDropdown.itemText != null) displayModeDropdown.itemText.fontSize = 18f;
-            displayModeDropdown.ClearOptions();
-            displayModeDropdown.AddOptions(new System.Collections.Generic.List<string> { "WINDOWED  /  16:9", "FULLSCREEN  /  16:9" });
             int savedMode = PlayerPrefs.GetInt(FullscreenPreference, 1);
-            displayModeDropdown.SetValueWithoutNotify(savedMode);
-            SetFullscreenMode(savedMode);
-            displayModeDropdown.onValueChanged.AddListener(SetFullscreenMode);
-            LayoutElement dropdownLayout = displayModeDropdown.GetComponent<LayoutElement>();
-            if (dropdownLayout == null) dropdownLayout = displayModeDropdown.gameObject.AddComponent<LayoutElement>();
-            dropdownLayout.preferredHeight = ScaleUi(48f);
+            fullscreenModeButton = CreateButton(pages[1],
+                savedMode == 1 ? "FULLSCREEN  ON" : "FULLSCREEN  OFF", ToggleFullscreenMode);
+        }
+        else
+        {
+            displayModeDropdown = MakeThemeRect("Dropdown", pages[1]).GetComponent<TMP_Dropdown>();
+            if (displayModeDropdown != null)
+            {
+                if (displayModeDropdown.captionText != null) displayModeDropdown.captionText.fontSize = 18f;
+                if (displayModeDropdown.itemText != null) displayModeDropdown.itemText.fontSize = 18f;
+                displayModeDropdown.ClearOptions();
+                displayModeDropdown.AddOptions(new System.Collections.Generic.List<string> { "WINDOWED  /  16:9", "FULLSCREEN  /  16:9" });
+                int savedMode = PlayerPrefs.GetInt(FullscreenPreference, 1);
+                displayModeDropdown.SetValueWithoutNotify(savedMode);
+                SetFullscreenMode(savedMode);
+                displayModeDropdown.onValueChanged.AddListener(SetFullscreenMode);
+                LayoutElement dropdownLayout = displayModeDropdown.GetComponent<LayoutElement>();
+                if (dropdownLayout == null) dropdownLayout = displayModeDropdown.gameObject.AddComponent<LayoutElement>();
+                dropdownLayout.preferredHeight = 48f;
+            }
         }
         CreateButton(card, "BACK", CloseSettings);
     }
 
-    private void BuildFreePsxSettings(Transform panel)
-    {
-        RectTransform art = CreateFreePsxBackdrop(panel, freePsxOptions);
-        RectTransform settingsSurface = CreateFreePsxRect("Window", art);
-        settingsSurface.name = "Settings Content Surface";
-        settingsSurface.anchorMin = new Vector2(0.06f, 0.15f);
-        settingsSurface.anchorMax = new Vector2(0.95f, 0.84f);
-        settingsSurface.offsetMin = Vector2.zero;
-        settingsSurface.offsetMax = Vector2.zero;
-        CreateFreePsxAnchoredLabel(art, "Settings Music Label", "MUSIC VOLUME",
-            new Vector2(0.285f, 0.67f), new Vector2(620f, 50f), 23f,
-            TextAlignmentOptions.MidlineLeft);
-        musicSlider = CreateSlider(art, 0.35f, SetMusicVolume, true);
-        PositionFreePsxControl(musicSlider.GetComponent<RectTransform>(), new Vector2(0.73f, 0.67f),
-            new Vector2(560f, 38f));
-
-        CreateFreePsxAnchoredLabel(art, "Settings Effects Label", "EFFECTS VOLUME",
-            new Vector2(0.285f, 0.55f), new Vector2(620f, 50f), 23f,
-            TextAlignmentOptions.MidlineLeft);
-        effectsSlider = CreateSlider(art, 0.8f, SetEffectsVolume, true);
-        PositionFreePsxControl(effectsSlider.GetComponent<RectTransform>(), new Vector2(0.73f, 0.55f),
-            new Vector2(560f, 38f));
-
-        CreateFreePsxAnchoredLabel(art, "Settings Scanline Label", "CRT SCANLINES",
-            new Vector2(0.3f, 0.42f), new Vector2(650f, 54f), 23f,
-            TextAlignmentOptions.MidlineLeft);
-        scanlineToggle = CreateThemeToggle(art, "ENABLE", PlayerPrefs.GetInt("DontStare.CRTScanlines", 1) == 1,
-            false, null, SetScanlinesEnabled);
-        PositionFreePsxControl(scanlineToggle.GetComponent<RectTransform>(), new Vector2(0.76f, 0.42f),
-            new Vector2(220f, 44f));
-
-        CreateFreePsxAnchoredLabel(art, "Static Intensity Label", "STATIC INTENSITY  /  ZERO TO DISABLE",
-            new Vector2(0.3f, 0.29f), new Vector2(650f, 54f), 23f,
-            TextAlignmentOptions.MidlineLeft);
-        staticIntensitySlider = CreateSlider(art, GetStaticIntensityPreference(), SetStaticIntensity, true);
-        staticIntensitySlider.maxValue = 0.25f;
-        PositionFreePsxControl(staticIntensitySlider.GetComponent<RectTransform>(), new Vector2(0.76f, 0.29f),
-            new Vector2(560f, 38f));
-
-        string fullscreenLabel = PlayerPrefs.GetInt(FullscreenPreference, 1) == 1
-            ? "FULLSCREEN  ON" : "FULLSCREEN  OFF";
-        fullscreenModeButton = CreateFreePsxActionButton(art, fullscreenLabel,
-            new Vector2(0.72f, 0.18f), new Vector2(420f, 50f), ToggleFullscreenMode);
-        CreateFreePsxActionButton(art, "BACK", new Vector2(0.9f, 0.08f),
-            new Vector2(240f, 48f), CloseSettings);
-    }
-
-    private static void PositionFreePsxControl(RectTransform rect, Vector2 anchor, Vector2 size)
-    {
-        rect.anchorMin = rect.anchorMax = anchor;
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = size;
-        LayoutElement layout = rect.GetComponent<LayoutElement>();
-        if (layout != null) layout.ignoreLayout = true;
-    }
-
+    /// <summary>Creates a themed checkbox or radio control and connects its value-change callback.</summary>
     private Toggle CreateThemeToggle(Transform parent, string label, bool initialValue, bool radio,
         ToggleGroup group, UnityEngine.Events.UnityAction<bool> onChanged)
     {
@@ -205,30 +191,93 @@ public sealed partial class GameUIController
         if (onChanged != null) toggle.onValueChanged.AddListener(onChanged);
         LayoutElement layout = toggleRect.GetComponent<LayoutElement>();
         if (layout == null) layout = toggleRect.gameObject.AddComponent<LayoutElement>();
-        layout.preferredHeight = ScaleUi(36f);
+        layout.preferredHeight = 36f;
         return toggle;
     }
 
+    /// <summary>Saves the scanline preference and applies it to the VHS overlay.</summary>
     private void SetScanlinesEnabled(bool enabled)
     {
-        PlayerPrefs.SetInt("DontStare.CRTScanlines", enabled ? 1 : 0);
+        PlayerPrefs.SetInt(VhsOverlayController.ScanlinesPreferenceKey, enabled ? 1 : 0);
         PlayerPrefs.Save();
         if (vhsOverlay != null) vhsOverlay.SetScanlinesEnabled(enabled);
     }
 
-    private const string StaticIntensityPreference = "DontStare.VhsStaticIntensity";
-
-    private float GetStaticIntensityPreference() =>
-        Mathf.Clamp(PlayerPrefs.GetFloat(StaticIntensityPreference, 0.12f), 0f, 0.25f);
-
-    private void SetStaticIntensity(float intensity)
+    private bool GetStaticEnabledPreference()
     {
-        intensity = Mathf.Clamp(intensity, 0f, 0.25f);
-        PlayerPrefs.SetFloat(StaticIntensityPreference, intensity);
-        PlayerPrefs.Save();
-        if (vhsOverlay != null) vhsOverlay.SetStaticIntensity(intensity);
+        return PlayerPrefs.GetInt(VhsOverlayController.StaticEnabledPreferenceKey, 1) == 1;
     }
 
+    private void SetStaticEffectsEnabled(bool enabled)
+    {
+        PlayerPrefs.SetInt(VhsOverlayController.StaticEnabledPreferenceKey, enabled ? 1 : 0);
+        PlayerPrefs.Save();
+        vhsOverlay?.SetStaticEnabled(enabled, false);
+    }
+
+    /// <summary>Reads and clamps the saved VHS static intensity preference.</summary>
+    private float GetStaticIntensityPreference()
+    {
+        float defaultValue = DefaultStaticIntensity;
+        float maximumValue = MaximumStaticIntensity;
+        return Mathf.Clamp(
+            PlayerPrefs.GetFloat(VhsOverlayController.StaticIntensityPreferenceKey, defaultValue),
+            0f,
+            maximumValue);
+    }
+
+    /// <summary>Saves the VHS static intensity and updates the active overlay.</summary>
+    private void SetStaticIntensity(float intensity)
+    {
+        float maximumValue = MaximumStaticIntensity;
+        intensity = Mathf.Clamp(intensity, 0f, maximumValue);
+        PlayerPrefs.SetFloat(VhsOverlayController.StaticIntensityPreferenceKey, intensity);
+        PlayerPrefs.Save();
+        if (vhsOverlay != null) vhsOverlay.SetStaticIntensity(intensity);
+        UpdateStaticIntensityLabel(intensity);
+    }
+
+    private void UpdateStaticIntensityLabel(float intensity)
+    {
+        if (staticIntensityLabel == null) return;
+        float maximumValue = Mathf.Max(0.001f, MaximumStaticIntensity);
+        int percentage = Mathf.RoundToInt(Mathf.Clamp01(intensity / maximumValue) * 100f);
+        staticIntensityLabel.text = "STATIC INTENSITY / " + percentage + "%";
+    }
+
+    /// <summary>Applies the normalized mouse sensitivity setting to the first-person camera.</summary>
+    private void SetMouseSensitivity(float sensitivity)
+    {
+        cameraController?.SetMouseSensitivityNormalized(sensitivity);
+    }
+
+    /// <summary>Applies and saves the camera shake preference.</summary>
+    private void SetCameraShakeEnabled(bool enabled)
+    {
+        cameraController?.SetCameraShakeEnabled(enabled);
+    }
+
+    private void SetNightVisionIntensity(float value)
+    {
+        vhsOverlay?.SetNightVisionIntensity(value);
+    }
+
+    private void SetNightVisionGrain(float value)
+    {
+        vhsOverlay?.SetNightVisionGrain(value);
+    }
+
+    private void SetNightVisionInterference(float value)
+    {
+        vhsOverlay?.SetNightVisionInterference(value);
+    }
+
+    private void SetNightVisionFlicker(bool enabled)
+    {
+        vhsOverlay?.SetNightVisionFlicker(enabled);
+    }
+
+    /// <summary>Applies and saves windowed or fullscreen display mode.</summary>
     private void SetFullscreenMode(int selection)
     {
         Resolution display = Screen.currentResolution;
@@ -261,40 +310,20 @@ public sealed partial class GameUIController
             fullscreenLabel.text = selection == 1 ? "FULLSCREEN  ON" : "FULLSCREEN  OFF";
     }
 
+    /// <summary>Switches between the saved fullscreen and windowed display modes.</summary>
     private void ToggleFullscreenMode()
     {
         int nextMode = PlayerPrefs.GetInt(FullscreenPreference, 1) == 1 ? 0 : 1;
         SetFullscreenMode(nextMode);
     }
 
+    /// <summary>Builds pause controls for resuming, inventory, settings, restart, and exit.</summary>
     private void BuildPauseMenu(Transform panel)
     {
-        if (FreePsxUiEnabled)
-        {
-            RectTransform art = CreateFreePsxBackdrop(panel, freePsxPauseMenu);
-            CreateFreePsxAnchoredLabel(art, "Pause Header", "PAUSED  /  FACILITY 07",
-                new Vector2(0.3f, 0.88f), new Vector2(700f, 64f), 34f,
-                TextAlignmentOptions.Center, new Color(0.86f, 0.79f, 0.66f, 1f));
-            CreateFreePsxActionButton(art, "RESUME GAME", new Vector2(0.3f, 0.665f),
-                new Vector2(760f, 82f), ResumeGame);
-            CreateFreePsxActionButton(art, "FIELD INVENTORY", new Vector2(0.3f, 0.555f),
-                new Vector2(760f, 82f), () => OpenInventory(true));
-            CreateFreePsxActionButton(art, "OPTIONS", new Vector2(0.3f, 0.435f),
-                new Vector2(760f, 82f), () => OpenSettings(pausePanel));
-            CreateFreePsxActionButton(art, "MAIN MENU", new Vector2(0.3f, 0.315f),
-                new Vector2(760f, 82f), ShowMainMenu);
-            pauseCheckpointText = CreateFreePsxAnchoredLabel(art, "Pause Checkpoint", "CHECKPOINT  /  " +
-                (gameManager != null ? gameManager.CurrentCheckpointName : "STARTING AREA"),
-                new Vector2(0.72f, 0.91f), new Vector2(620f, 42f), 20f,
-                TextAlignmentOptions.Center, new Color(0.82f, 0.76f, 0.64f, 1f));
-            CreateFreePsxActionButton(art, "RESTART LEVEL", new Vector2(0.67f, 0.09f),
-                new Vector2(300f, 48f), RestartLevel);
-            CreateFreePsxActionButton(art, "QUIT GAME", new Vector2(0.86f, 0.09f),
-                new Vector2(250f, 48f), QuitGame);
-            return;
-        }
-
-        RectTransform card = CreateCard(panel, 620f, 620f, true);
+        // The imported pause artwork has menu words baked into the texture.
+        // Build the functional menu by itself so a second set of controls never
+        // overlaps those baked-in labels.
+        RectTransform card = CreateCard(panel, 720f, 820f);
         CreateLabel(card, "PAUSED", 48f, 90f);
         CreateThemeDivider(card);
         RectTransform checkpointSlot = MakeThemeRect("SaveSlot", card);
@@ -308,10 +337,17 @@ public sealed partial class GameUIController
             if (checkpointButton.label != null) checkpointButton.label.fontSize = 18f;
             pauseCheckpointText = checkpointButton.label;
         }
+        else
+        {
+            checkpointSlot.gameObject.SetActive(false);
+            pauseCheckpointText = CreateLabel(card, "CURRENT CHECKPOINT  |  " +
+                (gameManager != null ? gameManager.CurrentCheckpointName : "Starting Area"),
+                18f, 52f);
+        }
         LayoutElement checkpointLayout = checkpointSlot.GetComponent<LayoutElement>();
         if (checkpointLayout == null) checkpointLayout = checkpointSlot.gameObject.AddComponent<LayoutElement>();
-        checkpointLayout.preferredHeight = ScaleUi(52f);
-        checkpointLayout.preferredWidth = ScaleUi(520f);
+        checkpointLayout.preferredHeight = 52f;
+        checkpointLayout.preferredWidth = 520f;
         checkpointLayout.flexibleWidth = 0f;
         CreateButton(card, "RESUME", ResumeGame);
         CreateButton(card, "INVENTORY", () => OpenInventory(true));
@@ -323,6 +359,7 @@ public sealed partial class GameUIController
         ConfigureCenteredMenuButtons(card, 520f);
     }
 
+    /// <summary>Gives each button in a menu card the same centered width.</summary>
     private void ConfigureCenteredMenuButtons(RectTransform card, float width)
     {
         VerticalLayoutGroup layout = card.GetComponent<VerticalLayoutGroup>();
@@ -333,11 +370,12 @@ public sealed partial class GameUIController
             if (button == null) continue;
             LayoutElement buttonLayout = button.GetComponent<LayoutElement>();
             if (buttonLayout == null) buttonLayout = button.gameObject.AddComponent<LayoutElement>();
-            buttonLayout.preferredWidth = ScaleUi(width);
+            buttonLayout.preferredWidth = width;
             buttonLayout.flexibleWidth = 0f;
         }
     }
 
+    /// <summary>Builds the survival briefing and lists the controls and gameplay advice.</summary>
     private void BuildBriefing(Transform panel)
     {
         if (FreePsxUiEnabled)
@@ -351,23 +389,28 @@ public sealed partial class GameUIController
         RectTransform document = MakeThemeRect("DocumentPanel", card);
         LayoutElement documentLayout = document.GetComponent<LayoutElement>();
         if (documentLayout == null) documentLayout = document.gameObject.AddComponent<LayoutElement>();
-        documentLayout.preferredHeight = ScaleUi(116f);
+        documentLayout.preferredHeight = 116f;
         TMP_Text noticeText = CreateLabel(document,
-            "HOSTILE ENTITIES HAVE BEEN REPORTED INSIDE THIS FACILITY. YOUR OBJECTIVE IS TO FIND THE SIGNAL ORBS AND REACH THE EXIT.",
-            19f, 108f, color: new Color(0.63f, 0.68f, 0.64f));
+            "COLLECT ALL 6 SIGNAL ORBS TO UNLOCK THE EXIT. REACH THE MARKED DOOR TO ESCAPE.",
+            20f, 108f, color: new Color(0.84f, 0.86f, 0.8f));
         noticeText.textWrappingMode = TextWrappingModes.Normal;
         CreateScrollDocument(card,
-            "Your flashlight helps you see, but it may also expose you. Running is loud. Crouching reduces your noise. " +
-            "Listen before entering a corridor. Some entities react when watched; others move when ignored. " +
-            "Running will not save you from every encounter.\n\nWASD MOVE  |  MOUSE LOOK  |  SHIFT SPRINT  |  C CROUCH\n" +
-            "F FLASHLIGHT  |  E INTERACT  |  Q RADAR  |  I INVENTORY  |  ESC PAUSE", 180f);
+            "CONTROLS\nWASD Move  |  Mouse Look\nF Flashlight  |  Q Radar  |  E Interact  |  I Inventory\n" +
+            "Hold RMB Night Vision  |  Shift Sprint  |  C Crouch  |  Esc Pause\n\nTHREAT RULES\n" +
+            "Medusa: Never look at her.\nShy Ghost: Look away quickly.\n" +
+            "Attention Seeker: Keep looking until it moves aside.\n" +
+            "Weeping Angel: Look at it to stop it moving.", 270f);
         CreateLabel(card,
-            "STAY QUIET. WATCH YOUR SURROUNDINGS. DO NOT ASSUME YOU ARE ALONE.",
-            16f, 54f, color: new Color(0.63f, 0.27f, 0.25f));
+            "RUNNING MAKES NOISE. CROUCH TO MOVE QUIETLY.",
+            18f, 54f, color: new Color(0.82f, 0.43f, 0.32f));
+        difficultyButton = CreateButton(card, "DIFFICULTY  /  MEDIUM", CycleDifficulty);
+        difficultyLabel = difficultyButton.GetComponentInChildren<TMP_Text>(true);
+        RefreshDifficultyLabel();
         CreateButton(card, "ENTER THE FACILITY", EnterFacility);
         CreateButton(card, "BACK", ReturnFromBriefing);
     }
 
+    /// <summary>Places the survival briefing text and buttons over imported briefing artwork.</summary>
     private void BuildFreePsxBriefing(Transform panel)
     {
         RectTransform art = CreateFreePsxBackdrop(panel, freePsxTextBlock);
@@ -377,6 +420,9 @@ public sealed partial class GameUIController
         document.anchorMax = new Vector2(0.92f, 0.965f);
         document.offsetMin = Vector2.zero;
         document.offsetMax = Vector2.zero;
+        Image documentImage = document.GetComponent<Image>();
+        if (documentImage != null)
+            documentImage.color = new Color(0.025f, 0.018f, 0.016f, 0.9f);
         Outline border = document.gameObject.AddComponent<Outline>();
         border.effectColor = new Color(0.56f, 0.35f, 0.23f, 1f);
         border.effectDistance = new Vector2(2f, 2f);
@@ -386,36 +432,42 @@ public sealed partial class GameUIController
             TextAlignmentOptions.Center, new Color(0.87f, 0.84f, 0.75f, 1f));
 
         TMP_Text objective = CreateFreePsxAnchoredLabel(art, "Survival Notice Objective",
-            "HOSTILE ENTITIES HAVE BEEN REPORTED. FIND THE SIGNAL ORBS AND REACH THE EXIT.",
-            new Vector2(0.5f, 0.79f), new Vector2(1180f, 68f), 21f,
-            TextAlignmentOptions.Center, new Color(0.73f, 0.78f, 0.7f, 1f));
+            "COLLECT ALL 6 SIGNAL ORBS TO UNLOCK THE EXIT.\nREACH THE MARKED DOOR TO ESCAPE.",
+            new Vector2(0.5f, 0.79f), new Vector2(1220f, 74f), 22f,
+            TextAlignmentOptions.Center, new Color(0.91f, 0.89f, 0.79f, 1f));
         objective.textWrappingMode = TextWrappingModes.Normal;
 
-        TMP_Text advice = CreateFreePsxAnchoredLabel(art, "Survival Notice Advice",
-            "Your flashlight reveals the corridors but drains its battery. Running is loud; crouching is quieter.\n" +
-            "Some entities react when watched; others move when ignored. Listen before entering a corridor.",
-            new Vector2(0.5f, 0.625f), new Vector2(1180f, 120f), 21f,
-            TextAlignmentOptions.Center, new Color(0.82f, 0.78f, 0.69f, 1f));
-        advice.textWrappingMode = TextWrappingModes.Normal;
-
         TMP_Text controls = CreateFreePsxAnchoredLabel(art, "Survival Notice Controls",
-            "WASD MOVE  |  MOUSE LOOK  |  SHIFT SPRINT  |  C CROUCH\n" +
-            "F FLASHLIGHT  |  E INTERACT  |  Q RADAR  |  I INVENTORY  |  ESC PAUSE",
-            new Vector2(0.5f, 0.435f), new Vector2(1220f, 86f), 18f,
-            TextAlignmentOptions.Center, new Color(0.77f, 0.75f, 0.68f, 1f));
+            "CONTROLS\nWASD Move  |  Mouse Look\nF Flashlight  |  Hold RMB Night Vision\n" +
+            "Q Radar  |  E Interact  |  I Inventory\nShift Sprint  |  C Crouch  |  Esc Pause",
+            new Vector2(0.5f, 0.63f), new Vector2(1280f, 128f), 20f,
+            TextAlignmentOptions.Center, new Color(0.9f, 0.89f, 0.82f, 1f));
         controls.textWrappingMode = TextWrappingModes.Normal;
 
-        CreateFreePsxAnchoredLabel(art, "Survival Notice Warning",
-            "STAY QUIET. WATCH YOUR SURROUNDINGS. DO NOT ASSUME YOU ARE ALONE.",
-            new Vector2(0.5f, 0.285f), new Vector2(1220f, 42f), 17f,
-            TextAlignmentOptions.Center, new Color(0.78f, 0.32f, 0.24f, 1f));
+        TMP_Text threatRules = CreateFreePsxAnchoredLabel(art, "Survival Notice Threat Rules",
+            "THREAT RULES\nMEDUSA: Never look at her.  |  SHY GHOST: Look away quickly.\n" +
+            "ATTENTION SEEKER: Keep looking until it moves aside.\n" +
+            "WEEPING ANGEL: Look at it to stop it moving.",
+            new Vector2(0.5f, 0.43f), new Vector2(1320f, 170f), 19f,
+            TextAlignmentOptions.Center, new Color(0.92f, 0.78f, 0.62f, 1f));
+        threatRules.textWrappingMode = TextWrappingModes.Normal;
 
+        CreateFreePsxAnchoredLabel(art, "Survival Notice Warning",
+            "RUNNING MAKES NOISE. CROUCH TO MOVE QUIETLY.",
+            new Vector2(0.5f, 0.285f), new Vector2(1220f, 42f), 19f,
+            TextAlignmentOptions.Center, new Color(0.94f, 0.46f, 0.32f, 1f));
+
+        difficultyButton = CreateFreePsxActionButton(art, "DIFFICULTY  /  MEDIUM",
+            new Vector2(0.5f, 0.22f), new Vector2(500f, 48f), CycleDifficulty);
+        difficultyLabel = difficultyButton.GetComponentInChildren<TMP_Text>(true);
+        RefreshDifficultyLabel();
         CreateFreePsxActionButton(art, "ENTER THE FACILITY", new Vector2(0.5f, 0.155f),
             new Vector2(500f, 58f), EnterFacility);
         CreateFreePsxActionButton(art, "BACK", new Vector2(0.5f, 0.075f),
             new Vector2(280f, 48f), ReturnFromBriefing);
     }
 
+    /// <summary>Creates a scrollable document, or a plain text block when imported art is active.</summary>
     private void CreateScrollDocument(Transform parent, string text, float height)
     {
         if (FreePsxUiEnabled)
@@ -429,7 +481,7 @@ public sealed partial class GameUIController
         RectTransform scrollRect = MakeThemeRect("ScrollView", parent);
         LayoutElement scrollLayout = scrollRect.GetComponent<LayoutElement>();
         if (scrollLayout == null) scrollLayout = scrollRect.gameObject.AddComponent<LayoutElement>();
-        scrollLayout.preferredHeight = ScaleUi(height);
+        scrollLayout.preferredHeight = height;
         ScrollRect scroll = scrollRect.GetComponent<ScrollRect>();
         if (scroll != null)
         {
@@ -449,10 +501,12 @@ public sealed partial class GameUIController
         contentLayout.childControlHeight = true;
         contentLayout.childForceExpandWidth = true;
         contentLayout.childForceExpandHeight = false;
-        CreateLabel(content, text, 18f, 320f, TextAlignmentOptions.Left,
-            new Color(0.68f, 0.71f, 0.67f));
+        TMP_Text instructions = CreateLabel(content, text, 18f, height, TextAlignmentOptions.Left,
+            new Color(0.88f, 0.88f, 0.82f));
+        instructions.textWrappingMode = TextWrappingModes.Normal;
     }
 
+    /// <summary>Builds the credits panel and its return button.</summary>
     private void BuildCredits(Transform panel)
     {
         if (FreePsxUiEnabled) CreateFreePsxBackdrop(panel, freePsxTextBlock);
@@ -460,24 +514,25 @@ public sealed partial class GameUIController
         CreateLabel(card, "FIELD RECORD", 40f, 72f, prefabOverride: "Ink");
         RectTransform document = MakeThemeRect("DocumentPanel", card);
         LayoutElement documentLayout = document.GetComponent<LayoutElement>();
-        if (documentLayout != null) documentLayout.preferredHeight = ScaleUi(230f);
+        if (documentLayout != null) documentLayout.preferredHeight = 230f;
         CreateScrollDocument(document,
             "DON'T STARE!\n\nA procedural survival horror game.\nBuilt with Unity 6 using industrial, creature, audio, and FREEPSXUI asset packs.",
             200f);
         CreateButton(card, "BACK", () => FadeToPanel(mainMenuPanel, true));
     }
 
+    /// <summary>Builds a reusable message panel with a heading and body text.</summary>
     private void BuildMessagePanel(Transform panel, string heading, string message)
     {
-        if (FreePsxUiEnabled) CreateFreePsxBackdrop(panel, freePsxTextBlock);
-        RectTransform card = CreateCard(panel, 650f, 300f);
-        CreateLabel(card, heading, 42f, 80f);
+        RectTransform card = CreateCard(panel, 600f, 250f);
+        CreateLabel(card, heading, 38f, 70f);
         RectTransform dialogue = MakeThemeRect("DialoguePanel", card);
         LayoutElement dialogueLayout = dialogue.GetComponent<LayoutElement>();
-        if (dialogueLayout != null) dialogueLayout.preferredHeight = ScaleUi(90f);
-        CreateLabel(dialogue, message, 22f, 80f, color: new Color(0.68f, 0.76f, 0.74f));
+        if (dialogueLayout != null) dialogueLayout.preferredHeight = 72f;
+        CreateLabel(dialogue, message, 19f, 60f, color: new Color(0.72f, 0.76f, 0.72f));
     }
 
+    /// <summary>Builds the game-over message and retry or main-menu buttons.</summary>
     private void BuildGameOver(Transform panel)
     {
         if (FreePsxUiEnabled) CreateFreePsxBackdrop(panel, freePsxTextBlock);
@@ -488,6 +543,7 @@ public sealed partial class GameUIController
         CreateButton(card, "MAIN MENU", ShowMainMenu);
     }
 
+    /// <summary>Builds the completion message and next-level or main-menu buttons.</summary>
     private void BuildLevelComplete(Transform panel)
     {
         if (FreePsxUiEnabled) CreateFreePsxBackdrop(panel, freePsxTextBlock);
@@ -498,6 +554,7 @@ public sealed partial class GameUIController
         CreateButton(card, "MAIN MENU", ShowMainMenu);
     }
 
+    /// <summary>Builds the confirmation controls used before quitting the game.</summary>
     private void BuildQuitConfirmation(Transform panel)
     {
         if (FreePsxUiEnabled)

@@ -8,6 +8,10 @@ using UnityEngine.SceneManagement;
 [DefaultExecutionOrder(-100)]
 public sealed class GameManager : MonoBehaviour
 {
+    public enum DifficultyLevel { Easy, Medium, Hard }
+
+    private const string DifficultyPreferenceKey = "DontStare.Difficulty";
+
     public enum GameState
     {
         Playing,
@@ -32,6 +36,13 @@ public sealed class GameManager : MonoBehaviour
     public static GameManager Instance { get; private set; }
 
     public GameState CurrentState { get; private set; } = GameState.Playing;
+    public DifficultyLevel CurrentDifficulty { get; private set; } = DifficultyLevel.Medium;
+    public float MonsterSpawnIntervalSeconds => CurrentDifficulty switch
+    {
+        DifficultyLevel.Easy => 90f,
+        DifficultyLevel.Hard => 30f,
+        _ => 60f
+    };
     public bool IsPlayerRespawnProtected => GetIsPlayerRespawnProtected();
 
     /// <summary>Raised whenever the game enters or leaves a state.</summary>
@@ -67,7 +78,19 @@ public sealed class GameManager : MonoBehaviour
 
         Instance = this;
         Time.timeScale = 1f;
+        CurrentDifficulty = (DifficultyLevel)Mathf.Clamp(
+            PlayerPrefs.GetInt(DifficultyPreferenceKey, (int)DifficultyLevel.Medium),
+            (int)DifficultyLevel.Easy, (int)DifficultyLevel.Hard);
         CurrentCheckpointName = GetStartingCheckpointName();
+    }
+
+    /// <summary>Sets and remembers the difficulty selected before starting a run.</summary>
+    public void SetDifficulty(DifficultyLevel difficulty)
+    {
+        CurrentDifficulty = (DifficultyLevel)Mathf.Clamp((int)difficulty,
+            (int)DifficultyLevel.Easy, (int)DifficultyLevel.Hard);
+        PlayerPrefs.SetInt(DifficultyPreferenceKey, (int)CurrentDifficulty);
+        PlayerPrefs.Save();
     }
 
     /// <summary>Pauses or resumes gameplay. A pause menu can call this later.</summary>

@@ -20,7 +20,7 @@ public sealed class ShyGhost : Monster
     protected override float IdleScanSpeedMultiplier => 1.6f;
     protected override float BodySwayAngleMultiplier => 1.8f;
     public float GazeDuration => gazeDuration;
-    public float ResetAfterSeconds => resetAfterSeconds;
+    public float ResetAfterSeconds => resetAfterSeconds * DifficultyGazeGraceMultiplier;
 
     public override void OnGaze()
     {
@@ -37,7 +37,7 @@ public sealed class ShyGhost : Monster
         }
 
         gazeDuration += Time.deltaTime;
-        if (gazeDuration >= resetAfterSeconds)
+        if (gazeDuration >= ResetAfterSeconds)
         {
             resetRequestedForCurrentGaze = RequestProgressReset();
         }
@@ -52,5 +52,11 @@ public sealed class ShyGhost : Monster
         {
             resetRequestedForCurrentGaze = false;
         }
+    }
+
+    protected override void OnProgressResetHandled()
+    {
+        gazeDuration = 0f;
+        resetRequestedForCurrentGaze = false;
     }
 }

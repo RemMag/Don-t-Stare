@@ -53,8 +53,12 @@ namespace ColbyO.VNTG.CRT
             VolumeStack stack = VolumeManager.instance.stack;
             CRTSettings settings = stack.GetComponent<CRTSettings>();
 
-            bool isGameCamera = renderingData.cameraData.cameraType == CameraType.Game;
-            bool isSceneView = renderingData.cameraData.cameraType == CameraType.SceneView && settings.ShowInSceneView.value;
+            bool isGameCamera = renderingData.cameraData.cameraType == CameraType.Game &&
+                                renderingData.cameraData.postProcessEnabled &&
+                                renderingData.cameraData.camera != null &&
+                                renderingData.cameraData.camera.cullingMask != 0;
+            bool isSceneView = renderingData.cameraData.cameraType == CameraType.SceneView &&
+                               settings != null && settings.ShowInSceneView.value;
 
             if (
                 settings != null &&

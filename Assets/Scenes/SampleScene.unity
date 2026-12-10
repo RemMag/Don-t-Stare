@@ -801,6 +801,14 @@ MonoBehaviour:
   actionMapName: Player
   lookActionName: Look
   flashlightActionName: Flashlight
+  nightVisionActionName: NightVision
+  nightVisionBatteryLifeSeconds: 180
+  nightVisionLowBatteryThreshold: 0.15
+  nightVisionLightIntensity: 8
+  nightVisionLightRange: 18
+  nightVisionLightAngle: 125
+  nightVisionLightColor: {r: 0.42, g: 1, b: 0.5, a: 1}
+  nightVisionLightTransitionSeconds: 0.16
   eyeHeight: 1.6
   crouchedEyeHeight: 1.05
   eyeHeightTransitionSpeed: 8
@@ -809,20 +817,20 @@ MonoBehaviour:
   lockCursor: 1
   flashlightStartsOn: 1
   flashlightLocalPosition: {x: 0, y: -0.08, z: 0.12}
-  flashlightIntensity: 15
-  flashlightRange: 30
-  flashlightSpotAngle: 65
-  flashlightInnerAngleRatio: 0.55
+  flashlightIntensity: 10
+  flashlightRange: 25
+  flashlightSpotAngle: 78
+  flashlightInnerAngleRatio: 0.4
   flashlightColor: {r: 1, g: 0.88, b: 0.72, a: 1}
-  flashlightShadows: 2
+  flashlightShadows: 0
   flashlightBatteryLifeSeconds: 240
-  lowBatteryThreshold: 0.14
+  lowBatteryThreshold: 0.1
   lowBatteryIntensityMultiplier: 0.75
-  enableLowBatteryFlicker: 1
-  flickerDuration: 0.08
+  enableLowBatteryFlicker: 0
+  flickerDuration: 0.035
   minimumFlickerInterval: 14
   maximumFlickerInterval: 24
-  flickerIntensityMultiplier: 0.55
+  flickerIntensityMultiplier: 0.85
 --- !u!114 &330585549
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1567,6 +1575,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EmergencyFlashDevice
   startingCharges: 5
+  maximumCharges: 10
   flashRange: 13
   flashSpotAngle: 105
   peakLightIntensity: 70
@@ -2350,9 +2359,6 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 5f4c6e3f63abcfad6a4f5df7d101be09, type: 3}
   useFreePsxUi: 1
   freePsxMainMenu: {fileID: 2800000, guid: 8c6988fd2a1dd7048aefa49d092d16e7, type: 3}
-  freePsxPauseMenu: {fileID: 2800000, guid: 7fc2a821b97aa57408ffa4aa1fad4274, type: 3}
-  freePsxInventory: {fileID: 2800000, guid: 79a1492edd72d494491c985f42ae3037, type: 3}
-  freePsxOptions: {fileID: 2800000, guid: f2a472fb1839e234289cb7d777be8984, type: 3}
   freePsxQuestion: {fileID: 2800000, guid: 466c81ed5c5780742bb7dbd819abc10e, type: 3}
   freePsxTextBlock: {fileID: 2800000, guid: 7e57dbfad14cbbc4da8123ff47ba5033, type: 3}
   recordingHudFrames:
@@ -2382,8 +2388,88 @@ MonoBehaviour:
   - {fileID: 2800000, guid: d01bebc426e042e4f8ce2a3a69582011, type: 3}
   recordingHudFramesPerSecond: 8
   scanlinesOverlay: {fileID: 2800000, guid: a98043dfc1cacfc4282b22080e24eea4, type: 3}
-  staticNoiseOverlay: {fileID: 2800000, guid: 6712cb1cd1b2a0f498c9053b478680f7, type: 3}
   vignetteOverlay: {fileID: 2800000, guid: b71b7cb2fb1af3542a4493aa06affd05, type: 3}
+  vhsOverlaySettings:
+    vignetteOpacity: 0.14
+    nearbyStaticOpacity: 0.38
+    eventStaticOpacity: 0.82
+    scanlineOpacity: 0.005
+    defaultStaticIntensity: 1
+    maximumStaticIntensity: 1
+    psxColorPrecision: 64
+    psxDitherScale: 0.05
+    psxDitherThreshold: 0.72
+    psxFogDensity: 0
+    psxFogColor: {r: 0.012, g: 0.02, b: 0.018, a: 1}
+    staticEffectsEnabledByDefault: 1
+    staticFramesPerSecond: 12
+    staticPixelDensity: 0.1
+    staticPixelBlockSize: 1
+    horizontalBandOpacity: 0.72
+    horizontalTearMaxOffsetPixels: 12
+    pursuitStaticStrength: 0.72
+    detectionBurstStrength: 0.62
+    nearbyMonsterDistance: 12
+    nearbyThreatScanInterval: 0.18
+    nearbyThreatFadeSpeed: 2.5
+    proximityCueThreshold: 0.4
+    proximityCueMinimumInterval: 2.5
+    proximityCueMaximumInterval: 5
+    resetBurstStrength: 1
+    watchedMonsterBurstStrength: 0.45
+    burstHoldDuration: 0.12
+    burstFadeDuration: 0.55
+    overlayFadeSpeed: 8
+    staticFadeSpeed: 2
+    staticFadeInDuration: 0.1
+    staticFadeOutDuration: 0.28
+    minimumStaticOpacity: 0.1
+    staticResponseOpacity: 0.002
+    interferenceResponseAmplitude: 0.0008
+    gameOverBurstStrength: 0.75
+    noiseScale: 0.24
+    noiseOffsetX: 0.015
+    noiseOffsetY: 0.015
+    noiseSpeed: 0.08
+    baseNoiseFade: 0.0004
+    interferenceFrequency: 36
+    baseInterferenceAmplitude: 0.0004
+    vhsSmear: 0.98
+    nightVisionTransitionDuration: 0.18
+    nightVisionIntensity: 0.72
+    nightVisionGrain: 0.38
+    nightVisionInterference: 0.55
+    nightVisionFlickerEnabled: 1
+    nightVisionTintColor: {r: 0.08, g: 1, b: 0.12, a: 1}
+    fallbackSortingOrder: 21
+    overlaySortingOrderOffset: 1
+  canvasReferenceResolution: {x: 1920, y: 1080}
+  canvasWidthHeightMatch: 0.5
+  canvasSortingOrder: 20
+  menuTitleBaseAlpha: 0.84
+  menuTitlePulseAmplitude: 0.1
+  menuTitlePulseSpeed: 1.35
+  objectiveToastDuration: 2.6
+  objectiveToastFadeInDuration: 0.12
+  objectiveToastFadeOutDuration: 0.45
+  emergencyFlashPulseDuration: 0.2
+  emergencyFlashDeniedDuration: 0.28
+  emergencyFlashPeakOpacity: 0.48
+  emergencyFlashHoldDuration: 0.035
+  emergencyFlashFadeDuration: 0.38
+  radarTransitionDuration: 0.2
+  screenFadeOutDuration: 0.28
+  screenFadeHoldDuration: 0.12
+  screenFadeInDuration: 0.42
+  radarGridRadius: 8
+  radarDisplaySize: 760
+  radarGridSpacing: 2
+  radarContactRadiusRatio: 0.48
+  radarSweepDegreesPerSecond: 145
+  radarSweepWidthDegrees: 16
+  radarMazeRefreshInterval: 0.1
+  radarContactRefreshInterval: 0.12
+  radarTextureSize: 512
 --- !u!4 &931046051
 Transform:
   m_ObjectHideFlags: 0
@@ -2422,10 +2508,12 @@ MonoBehaviour:
   widenedPassageCount: 5
   retroSaturation: -38
   retroContrast: 16
-  retroFilmGrain: 0.015
+  retroFilmGrain: 0
   retroVignette: 0.08
   orbCount: 6
   flashlightChargePerOrb: 0.18
+  emergencyFlashCellCount: 1
+  chargesPerEmergencyFlashCell: 3
   dungeonWallMaterial: {fileID: 2100000, guid: abf168830e83d264faa8fadb4d51cd13, type: 2}
   wallVariationMaterials:
   - {fileID: 2100000, guid: 2a45119b6529db041a79e08b385c40de, type: 2}

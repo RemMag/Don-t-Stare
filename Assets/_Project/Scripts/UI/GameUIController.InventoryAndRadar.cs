@@ -11,6 +11,7 @@ using HeyHeyThere.PSXHorrorUIFree;
 
 public sealed partial class GameUIController
 {
+    /// <summary>Opens or closes inventory when its configured input action is pressed.</summary>
     private void HandleInventoryInput()
     {
         if (radarInterfaceOpen || inventoryAction == null ||
@@ -24,6 +25,7 @@ public sealed partial class GameUIController
         if (gameManager.CurrentState == GameManager.GameState.Playing || fromPause) OpenInventory(fromPause);
     }
 
+    /// <summary>Finds and enables the UI actions from the Input Actions asset assigned to the camera.</summary>
     private void ConfigureInputActions()
     {
         InputActionAsset actions = cameraController != null ? cameraController.InputActions : null;
@@ -31,7 +33,6 @@ public sealed partial class GameUIController
         cancelAction = actions != null ? actions.FindAction("UI/Cancel", false) : null;
         submitAction = actions != null ? actions.FindAction("UI/Submit", false) : null;
         newGameAction = actions != null ? actions.FindAction("UI/NewGame", false) : null;
-        continueAction = actions != null ? actions.FindAction("UI/Continue", false) : null;
         settingsAction = actions != null ? actions.FindAction("UI/OpenSettings", false) : null;
         restartAction = actions != null ? actions.FindAction("UI/Restart", false) : null;
 
@@ -39,11 +40,11 @@ public sealed partial class GameUIController
         cancelAction?.Enable();
         submitAction?.Enable();
         newGameAction?.Enable();
-        continueAction?.Enable();
         settingsAction?.Enable();
         restartAction?.Enable();
     }
 
+    /// <summary>Routes configured submit and menu actions to the currently visible menu.</summary>
     private void HandleMenuKeyboardInput()
     {
         if (screenFadeGroup != null && screenFadeGroup.blocksRaycasts)
@@ -57,10 +58,6 @@ public sealed partial class GameUIController
             if (confirmPressed || (newGameAction != null && newGameAction.WasPressedThisFrame()))
             {
                 ShowNewGameBriefing();
-            }
-            else if (continueAction != null && continueAction.WasPressedThisFrame())
-            {
-                ContinueFromMainMenu();
             }
             else if (settingsAction != null && settingsAction.WasPressedThisFrame())
             {
@@ -90,6 +87,7 @@ public sealed partial class GameUIController
         }
     }
 
+    /// <summary>Closes an open scanner first; otherwise toggles pause when the current state allows it.</summary>
     private void HandleEscapeInput()
     {
         if (cancelAction == null || !cancelAction.WasPressedThisFrame() || gameManager == null)
@@ -113,11 +111,13 @@ public sealed partial class GameUIController
         gameManager.SetPaused(currentState != GameManager.GameState.Paused);
     }
 
+    /// <summary>Shows inventory and remembers whether closing it should return to the pause menu.</summary>
     private void OpenInventory(bool fromPause)
     {
         if (radarInterfaceOpen) return;
         overlayReturnsToPause = fromPause;
         inventoryVisible = true;
+        RefreshInteractionPromptVisibility();
         if (hudPanel != null) hudPanel.SetActive(false);
         if (pausePanel != null) pausePanel.SetActive(false);
         vhsOverlay?.SetGameplayVisible(false);
@@ -126,6 +126,7 @@ public sealed partial class GameUIController
         inventoryPanel.SetActive(true);
     }
 
+    /// <summary>Hides inventory and restores the HUD or pause panel that opened it.</summary>
     private void CloseInventory()
     {
         inventoryVisible = false;
@@ -137,8 +138,10 @@ public sealed partial class GameUIController
         if (returnPanel != null) returnPanel.SetActive(true);
         vhsOverlay?.SetGameplayVisible(returnPanel == hudPanel || returnPanel == resetPanel);
         SetUiPointerMode(returnPanel != hudPanel && returnPanel != resetPanel);
+        RefreshInteractionPromptVisibility();
     }
 
+    /// <summary>Releases or locks gameplay input while a full-screen UI is active.</summary>
     private void SetUiPointerMode(bool enabled)
     {
         if (cameraController == null)
@@ -151,7 +154,7 @@ public sealed partial class GameUIController
         handheldRadar?.SetInputSuppressed(enabled);
     }
 
-    /// <summary>Consumes Escape while the fullscreen scanner is open so it does not pause the game.</summary>
+    /// <summary>Consumes Escape while the scanner is open so it closes instead of pausing the game.</summary>
     private bool TryHandleEscapeInput()
     {
         if (!radarInterfaceOpen) return false;
@@ -162,6 +165,7 @@ public sealed partial class GameUIController
         return true;
     }
 
+    /// <summary>Opens or closes the radar interface in response to the handheld device state.</summary>
     private void HandleRadarActiveChanged(bool active)
     {
         if (active)
@@ -183,6 +187,7 @@ public sealed partial class GameUIController
             BeginRadarClose();
     }
 
+    /// <summary>Shows the radar panel and temporarily suppresses movement and normal HUD input.</summary>
     private void OpenRadarInterface()
     {
         if (radarPanel == null || inventoryVisible || mainMenuVisible)
@@ -203,13 +208,13 @@ public sealed partial class GameUIController
         cameraController?.SetUiPointerMode(true);
         playerController?.SetUiInputSuppressed(true);
         vhsOverlay?.SetRadarVisible(true);
-        hasRadarGridCenter = false;
         nextRadarRefresh = 0f;
         nextRadarContactsRefresh = 0f;
         RefreshInteractionPromptVisibility();
         radarTransition = StartCoroutine(AnimateRadarInterface(true));
     }
 
+    /// <summary>Starts the radar close animation unless a close animation is already running.</summary>
     private void BeginRadarClose()
     {
         if (!radarInterfaceOpen || radarClosing) return;
@@ -218,18 +223,18 @@ public sealed partial class GameUIController
         radarTransition = StartCoroutine(AnimateRadarInterface(false));
     }
 
+    /// <summary>Animates the radar panel between its hidden and fully visible states.</summary>
     private IEnumerator AnimateRadarInterface(bool opening)
     {
-        const float transitionDuration = 0.2f;
         float startAlpha = radarCanvasGroup != null ? radarCanvasGroup.alpha : 1f;
         Vector3 startScale = radarDisplayRect != null ? radarDisplayRect.localScale : Vector3.one;
         float targetAlpha = opening ? 1f : 0f;
         Vector3 targetScale = opening ? Vector3.one : Vector3.one * 0.92f;
         float elapsed = 0f;
-        while (elapsed < transitionDuration)
+        while (elapsed < radarTransitionDuration)
         {
             elapsed += Time.unscaledDeltaTime;
-            float amount = Mathf.SmoothStep(0f, 1f, elapsed / transitionDuration);
+            float amount = Mathf.SmoothStep(0f, 1f, elapsed / radarTransitionDuration);
             if (radarCanvasGroup != null)
                 radarCanvasGroup.alpha = Mathf.Lerp(startAlpha, targetAlpha, amount);
             if (radarDisplayRect != null)
@@ -243,6 +248,7 @@ public sealed partial class GameUIController
         if (!opening) FinishRadarClose();
     }
 
+    /// <summary>Completes radar closing and restores gameplay input when the game is still active.</summary>
     private void FinishRadarClose()
     {
         radarInterfaceOpen = false;
@@ -260,6 +266,7 @@ public sealed partial class GameUIController
         RefreshInteractionPromptVisibility();
     }
 
+    /// <summary>Closes the radar without animation when a state change requires an immediate transition.</summary>
     private void CloseRadarImmediately()
     {
         if (radarTransition != null) StopCoroutine(radarTransition);
@@ -271,10 +278,17 @@ public sealed partial class GameUIController
         if (radarPanel != null) radarPanel.SetActive(false);
         vhsOverlay?.SetRadarVisible(false);
         if (handheldRadar != null && handheldRadar.IsActive) handheldRadar.Close();
+        RefreshInteractionPromptVisibility();
     }
 
+    /// <summary>Updates inventory values only when their source values have changed.</summary>
     private void RefreshInventory()
     {
+        if (!inventoryVisible)
+        {
+            return;
+        }
+
         if (inventoryOrbValue != null && mazeController != null &&
             (lastInventoryOrbCount != mazeController.CollectedOrbCount ||
              lastInventoryOrbTotal != mazeController.TotalOrbCount))
@@ -286,7 +300,6 @@ public sealed partial class GameUIController
 
         if (inventoryFlashlightValue != null)
         {
-            if (cameraController == null) cameraController = Object.FindFirstObjectByType<CameraController>();
             if (cameraController != null)
             {
                 int battery = Mathf.RoundToInt(cameraController.FlashlightBatteryNormalized * 100f);
