@@ -29,6 +29,7 @@ public sealed class PlayerVisibility : MonoBehaviour
     }
 
     public bool FlashlightIsOn => cameraController != null && cameraController.FlashlightIsOn;
+    public bool NightVisionIsOn => cameraController != null && cameraController.NightVisionIsOn;
     public float FlashlightBatteryNormalized => cameraController != null
         ? cameraController.FlashlightBatteryNormalized
         : 0f;

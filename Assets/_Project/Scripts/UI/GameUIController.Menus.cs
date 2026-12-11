@@ -54,55 +54,59 @@ public sealed partial class GameUIController
     /// <summary>Builds audio, display, and camcorder controls for the settings menu.</summary>
     private void BuildSettings(Transform panel)
     {
-        RectTransform card = FreePsxUiEnabled
-            ? CreateCard(panel, 820f, 840f)
-            : CreateCard(panel, 720f, 740f);
-        CreateLabel(card, "FACILITY OPTIONS", 40f, 64f);
+        RectTransform card = CreateCard(panel, 0f, 0f, true);
+        CreateLabel(card, "FACILITY OPTIONS", 46f, 72f);
         CreateThemeDivider(card);
         RectTransform[] pages = CreateThemeTabs(card, "AUDIO", "DISPLAY", "CAMERA");
 
-        CreateLabel(pages[0], "MUSIC LEVEL", 18f, 30f, TextAlignmentOptions.Left);
-        musicSlider = CreateSlider(pages[0], 0.35f, SetMusicVolume, true);
-        CreateLabel(pages[0], "SOUND AND AMBIENCE", 18f, 30f, TextAlignmentOptions.Left);
-        effectsSlider = CreateSlider(pages[0], 0.8f, SetEffectsVolume, true);
-        CreateLabel(pages[0], "MOUSE SENSITIVITY", 18f, 30f, TextAlignmentOptions.Left);
-        mouseSensitivitySlider = CreateSlider(pages[0],
+        musicSlider = CreateOptionSlider(pages[0], "MUSIC VOLUME",
+            "Background music loudness.", 0.35f, SetMusicVolume);
+        effectsSlider = CreateOptionSlider(pages[0], "SOUND EFFECTS",
+            "Monster, interaction, and environment sounds.", 0.8f, SetEffectsVolume);
+        mouseSensitivitySlider = CreateOptionSlider(pages[0], "LOOK SENSITIVITY",
+            "How quickly the camera turns when you move the mouse.",
             PlayerPrefs.GetFloat(CameraController.MouseSensitivityPreferenceKey, 0.22f),
-            SetMouseSensitivity, true);
+            SetMouseSensitivity);
 
-        CreateLabel(pages[1], "DISPLAY", 18f, 30f, TextAlignmentOptions.Left);
+        CreateLabel(pages[1], "SCREEN EFFECTS", 28f, 38f, TextAlignmentOptions.Left);
         scanlineToggle = CreateThemeToggle(pages[1], "CRT SCANLINES",
             PlayerPrefs.GetInt(VhsOverlayController.ScanlinesPreferenceKey, 1) == 1,
             false, null, SetScanlinesEnabled);
         staticEnabledToggle = CreateThemeToggle(pages[1], "PIXEL STATIC",
             GetStaticEnabledPreference(), false, null, SetStaticEffectsEnabled);
         float savedStaticIntensity = GetStaticIntensityPreference();
-        staticIntensityLabel = CreateLabel(pages[1], "STATIC INTENSITY / 100%", 18f, 30f,
-            TextAlignmentOptions.Left);
-        UpdateStaticIntensityLabel(savedStaticIntensity);
-        staticIntensitySlider = CreateSlider(pages[1], savedStaticIntensity, SetStaticIntensity, true);
+        staticIntensitySlider = CreateOptionSlider(pages[1], "VHS STATIC AMOUNT",
+            "Controls visible snow and signal noise on the camcorder image.",
+            savedStaticIntensity, SetStaticIntensity, out staticIntensityLabel,
+            MaximumStaticIntensity);
         staticIntensitySlider.maxValue = MaximumStaticIntensity;
         cameraShakeToggle = CreateThemeToggle(pages[1], "CAMERA SHAKE",
             PlayerPrefs.GetInt(CameraController.CameraShakePreferenceKey, 1) == 1,
             false, null, SetCameraShakeEnabled);
 
-        CreateLabel(pages[2], "CAMCORDER NIGHT VISION  /  HOLD RIGHT MOUSE", 18f, 34f,
+        CreateLabel(pages[2], "CAMCORDER NIGHT VISION  /  HOLD RIGHT MOUSE", 28f, 42f,
             TextAlignmentOptions.Left);
-        CreateLabel(pages[2], "IMAGE AMPLIFICATION", 17f, 28f, TextAlignmentOptions.Left);
-        CreateSlider(pages[2], PlayerPrefs.GetFloat(
-            VhsOverlayController.NightVisionIntensityPreferenceKey, 0.72f),
-            SetNightVisionIntensity, true);
-        CreateLabel(pages[2], "ELECTRONIC GRAIN", 17f, 28f, TextAlignmentOptions.Left);
-        CreateSlider(pages[2], PlayerPrefs.GetFloat(
-            VhsOverlayController.NightVisionGrainPreferenceKey, 0.38f),
-            SetNightVisionGrain, true);
-        CreateLabel(pages[2], "MONSTER INTERFERENCE", 17f, 28f, TextAlignmentOptions.Left);
-        CreateSlider(pages[2], PlayerPrefs.GetFloat(
-            VhsOverlayController.NightVisionInterferencePreferenceKey, 0.55f),
-            SetNightVisionInterference, true);
+        CreateOptionSlider(pages[2], "NIGHT VISION GAIN",
+            "Brightens dark scene details. Higher values also brighten highlights.",
+            PlayerPrefs.GetFloat(VhsOverlayController.NightVisionIntensityPreferenceKey, 0.72f),
+            SetNightVisionIntensity);
+        CreateOptionSlider(pages[2], "CAMERA GRAIN",
+            "Adds moving electronic noise to the night-vision image.",
+            PlayerPrefs.GetFloat(VhsOverlayController.NightVisionGrainPreferenceKey, 0.38f),
+            SetNightVisionGrain);
+        CreateOptionSlider(pages[2], "THREAT INTERFERENCE",
+            "Sets how much nearby monsters distort the camera image.",
+            PlayerPrefs.GetFloat(VhsOverlayController.NightVisionInterferencePreferenceKey, 0.55f),
+            SetNightVisionInterference);
         CreateThemeToggle(pages[2], "PROXIMITY FLICKER",
             PlayerPrefs.GetInt(VhsOverlayController.NightVisionFlickerPreferenceKey, 1) == 1,
             false, null, SetNightVisionFlicker);
+        CreateLabel(pages[2], "PHOSPHOR SHADE", 24f, 34f, TextAlignmentOptions.Left);
+        int tintPreset = vhsOverlay != null
+            ? vhsOverlay.NightVisionTintPreset
+            : PlayerPrefs.GetInt(VhsOverlayController.NightVisionTintPreferenceKey, 0);
+        nightVisionTintButton = CreateButton(pages[2], GetNightVisionTintLabel(tintPreset),
+            CycleNightVisionTintPreset);
         if (FreePsxUiEnabled)
         {
             int savedMode = PlayerPrefs.GetInt(FullscreenPreference, 1);
@@ -128,6 +132,92 @@ public sealed partial class GameUIController
             }
         }
         CreateButton(card, "BACK", CloseSettings);
+    }
+
+    private Slider CreateOptionSlider(Transform parent, string title, string description,
+        float initialValue, UnityEngine.Events.UnityAction<float> onChanged)
+    {
+        return CreateOptionSlider(parent, title, description, initialValue, onChanged, out _, 1f);
+    }
+
+    private Slider CreateOptionSlider(Transform parent, string title, string description,
+        float initialValue, UnityEngine.Events.UnityAction<float> onChanged, out TMP_Text valueText,
+        float maximumValue = 1f)
+    {
+        maximumValue = Mathf.Max(0.001f, maximumValue);
+        GameObject row = CreateRect(title + " Option Row", parent);
+        Image rowBackground = row.AddComponent<Image>();
+        rowBackground.color = new Color(0.025f, 0.02f, 0.018f, 0.78f);
+        rowBackground.raycastTarget = false;
+
+        LayoutElement rowElement = row.AddComponent<LayoutElement>();
+        // Keep the heading and its explanation on separate, readable lines above the slider.
+        rowElement.preferredHeight = 146f;
+        rowElement.flexibleWidth = 1f;
+
+        VerticalLayoutGroup rowLayout = row.AddComponent<VerticalLayoutGroup>();
+        rowLayout.padding = new RectOffset(16, 16, 8, 8);
+        rowLayout.spacing = 3f;
+        rowLayout.childAlignment = TextAnchor.MiddleCenter;
+        rowLayout.childControlWidth = true;
+        rowLayout.childControlHeight = true;
+        rowLayout.childForceExpandWidth = true;
+        rowLayout.childForceExpandHeight = false;
+
+        GameObject heading = CreateRect("Option Heading", row.transform);
+        LayoutElement headingElement = heading.AddComponent<LayoutElement>();
+        headingElement.preferredHeight = 38f;
+        HorizontalLayoutGroup headingLayout = heading.AddComponent<HorizontalLayoutGroup>();
+        headingLayout.spacing = 12f;
+        headingLayout.childAlignment = TextAnchor.MiddleCenter;
+        headingLayout.childControlWidth = true;
+        headingLayout.childControlHeight = true;
+        headingLayout.childForceExpandWidth = false;
+        headingLayout.childForceExpandHeight = true;
+
+        CreateLabel(heading.transform, title, 28f, 38f, TextAlignmentOptions.Left);
+        TMP_Text sliderValueText = CreateLabel(heading.transform,
+            Mathf.RoundToInt(Mathf.Clamp01(initialValue / maximumValue) * 100f) + "%",
+            26f, 38f, TextAlignmentOptions.Right, new Color(1f, 0.78f, 0.35f, 1f));
+        valueText = sliderValueText;
+        LayoutElement valueLayout = sliderValueText.GetComponent<LayoutElement>();
+        valueLayout.preferredWidth = 110f;
+        valueLayout.flexibleWidth = 0f;
+
+        CreateLabel(row.transform, description, 20f, 32f, TextAlignmentOptions.Left,
+            new Color(0.76f, 0.77f, 0.71f, 1f));
+
+        Slider slider = CreateSlider(row.transform, initialValue,
+            value =>
+            {
+                sliderValueText.text = Mathf.RoundToInt(Mathf.Clamp01(value / maximumValue) * 100f) + "%";
+                onChanged?.Invoke(value);
+            }, true);
+        return slider;
+    }
+
+    private string GetNightVisionTintLabel(int preset)
+    {
+        switch (Mathf.Clamp(preset, 0, 2))
+        {
+            case 1: return "PHOSPHOR SHADE  /  DEEP GREEN";
+            case 2: return "PHOSPHOR SHADE  /  PALE MINT";
+            default: return "PHOSPHOR SHADE  /  CLASSIC GREEN";
+        }
+    }
+
+    private void CycleNightVisionTintPreset()
+    {
+        int currentPreset = vhsOverlay != null
+            ? vhsOverlay.NightVisionTintPreset
+            : PlayerPrefs.GetInt(VhsOverlayController.NightVisionTintPreferenceKey, 0);
+        int nextPreset = (currentPreset + 1) % 3;
+        SetNightVisionTintPreset(nextPreset);
+        TMP_Text label = nightVisionTintButton != null
+            ? nightVisionTintButton.GetComponentInChildren<TMP_Text>(true)
+            : null;
+        if (label != null)
+            label.text = GetNightVisionTintLabel(nextPreset);
     }
 
     /// <summary>Creates a themed checkbox or radio control and connects its value-change callback.</summary>
@@ -242,7 +332,7 @@ public sealed partial class GameUIController
         if (staticIntensityLabel == null) return;
         float maximumValue = Mathf.Max(0.001f, MaximumStaticIntensity);
         int percentage = Mathf.RoundToInt(Mathf.Clamp01(intensity / maximumValue) * 100f);
-        staticIntensityLabel.text = "STATIC INTENSITY / " + percentage + "%";
+        staticIntensityLabel.text = percentage + "%";
     }
 
     /// <summary>Applies the normalized mouse sensitivity setting to the first-person camera.</summary>
@@ -275,6 +365,11 @@ public sealed partial class GameUIController
     private void SetNightVisionFlicker(bool enabled)
     {
         vhsOverlay?.SetNightVisionFlicker(enabled);
+    }
+
+    private void SetNightVisionTintPreset(int preset)
+    {
+        vhsOverlay?.SetNightVisionTintPreset(preset);
     }
 
     /// <summary>Applies and saves windowed or fullscreen display mode.</summary>

@@ -16,8 +16,9 @@ public sealed class CameraController : MonoBehaviour
     [SerializeField] private string flashlightActionName = "Flashlight";
     [SerializeField] private string nightVisionActionName = "NightVision";
     [Header("Camcorder Night Vision Battery")]
-    [SerializeField, Min(30f)] private float nightVisionBatteryLifeSeconds = 180f;
     [SerializeField, Range(0f, 0.5f)] private float nightVisionLowBatteryThreshold = 0.15f;
+    [SerializeField, Min(1f), Tooltip("Night vision drains this many times faster than the flashlight from the shared camera battery.")]
+    private float nightVisionBatteryDrainMultiplier = 1.5f;
     [Header("Night Vision Environment Light")]
     [SerializeField, Min(0f)] private float nightVisionLightIntensity = 8f;
     [SerializeField, Min(1f)] private float nightVisionLightRange = 18f;
@@ -53,6 +54,8 @@ public sealed class CameraController : MonoBehaviour
 
     [Header("Flashlight Battery and Low-Battery Flicker")]
     [SerializeField, Min(30f)] private float flashlightBatteryLifeSeconds = 240f;
+    [SerializeField, Range(0.1f, 1f), Tooltip("Battery drain rate while only the flashlight is active. Lower values make the charge last longer.")]
+    private float flashlightBatteryDrainMultiplier = 0.65f;
     [SerializeField, Range(0f, 0.5f)] private float lowBatteryThreshold = 0.1f;
     [SerializeField, Range(0.2f, 1f)] private float lowBatteryIntensityMultiplier = 0.75f;
     [SerializeField] private bool enableLowBatteryFlicker = false;
@@ -70,7 +73,6 @@ public sealed class CameraController : MonoBehaviour
     private float pitch;
     private float currentEyeHeight;
     private float batteryRemainingSeconds;
-    private float nightVisionBatteryRemainingSeconds;
     private float nightVisionLightBlend;
     private float nextFlickerTime;
     private float flickerEndsAt;
@@ -93,15 +95,12 @@ public sealed class CameraController : MonoBehaviour
         : 0f;
     public float LowBatteryThresholdNormalized => lowBatteryThreshold;
     public bool NightVisionIsOn => nightVisionEnabled;
-    public float NightVisionBatteryNormalized => nightVisionBatteryLifeSeconds > 0f
-        ? Mathf.Clamp01(nightVisionBatteryRemainingSeconds / nightVisionBatteryLifeSeconds)
-        : 0f;
+    public float NightVisionBatteryNormalized => FlashlightBatteryNormalized;
     public float NightVisionLowBatteryThresholdNormalized => nightVisionLowBatteryThreshold;
 
     private void Awake()
     {
         batteryRemainingSeconds = flashlightBatteryLifeSeconds;
-        nightVisionBatteryRemainingSeconds = nightVisionBatteryLifeSeconds;
         LoadUserPreferences();
     }
 
@@ -343,6 +342,11 @@ public sealed class CameraController : MonoBehaviour
     private void UpdateNightVisionIlluminator()
     {
         if (nightVisionIlluminator == null) return;
+        if (vhsOverlay == null)
+            vhsOverlay = FindFirstObjectByType<VhsOverlayController>();
+        Color tint = vhsOverlay != null ? vhsOverlay.NightVisionTintColor : nightVisionLightColor;
+        if (nightVisionIlluminator.color != tint)
+            nightVisionIlluminator.color = tint;
         float target = nightVisionEnabled ? 1f : 0f;
         float duration = Mathf.Max(0.01f, nightVisionLightTransitionSeconds);
         nightVisionLightBlend = Mathf.MoveTowards(nightVisionLightBlend, target,
@@ -366,8 +370,7 @@ public sealed class CameraController : MonoBehaviour
         if (normalizedCharge <= 0f || flashlightBatteryLifeSeconds <= 0f) return;
         batteryRemainingSeconds = Mathf.Min(flashlightBatteryLifeSeconds,
             batteryRemainingSeconds + flashlightBatteryLifeSeconds * normalizedCharge);
-        // A camera battery cell restores both independent camera functions.
-        RechargeNightVisionBattery(normalizedCharge);
+        vhsOverlay?.SetNightVisionBattery(NightVisionBatteryNormalized, nightVisionLowBatteryThreshold);
         ApplyFlashlightIntensity();
     }
 
@@ -375,8 +378,8 @@ public sealed class CameraController : MonoBehaviour
     public void ResetFlashlightBattery()
     {
         batteryRemainingSeconds = flashlightBatteryLifeSeconds;
-        nightVisionBatteryRemainingSeconds = nightVisionBatteryLifeSeconds;
         if (nightVisionEnabled) SetNightVision(false);
+        vhsOverlay?.SetNightVisionBattery(NightVisionBatteryNormalized, nightVisionLowBatteryThreshold);
         flickerEndsAt = 0f;
         nextFlickerTime = Time.time + GetNextFlickerInterval();
         if (flashlight != null)
@@ -402,7 +405,8 @@ public sealed class CameraController : MonoBehaviour
     {
         if (!gameplayActive || !FlashlightIsOn) return;
 
-        batteryRemainingSeconds = Mathf.Max(0f, batteryRemainingSeconds - Time.deltaTime);
+        batteryRemainingSeconds = Mathf.Max(0f,
+            batteryRemainingSeconds - Time.deltaTime * flashlightBatteryDrainMultiplier);
         if (batteryRemainingSeconds <= 0f)
         {
             flashlight.enabled = false;
@@ -417,30 +421,35 @@ public sealed class CameraController : MonoBehaviour
         if (!held && inputAllowed && Mouse.current != null)
             held = Mouse.current.rightButton.isPressed;
 
-        bool shouldBeOn = held && nightVisionBatteryRemainingSeconds > 0f;
+        bool shouldBeOn = held && batteryRemainingSeconds > 0f;
         if (shouldBeOn != nightVisionEnabled)
             SetNightVision(shouldBeOn);
 
         if (!nightVisionEnabled) return;
-        nightVisionBatteryRemainingSeconds = Mathf.Max(0f,
-            nightVisionBatteryRemainingSeconds - Time.deltaTime);
+        batteryRemainingSeconds = Mathf.Max(0f,
+            batteryRemainingSeconds - Time.deltaTime * flashlightBatteryDrainMultiplier *
+            nightVisionBatteryDrainMultiplier);
         vhsOverlay?.SetNightVisionBattery(NightVisionBatteryNormalized, nightVisionLowBatteryThreshold);
-        if (nightVisionBatteryRemainingSeconds <= 0f)
+        if (batteryRemainingSeconds <= 0f)
+        {
             SetNightVision(false);
+            if (flashlight != null)
+            {
+                flashlight.enabled = false;
+                ApplyFlashlightIntensity();
+            }
+        }
     }
 
-    /// <summary>Restores a fraction of the independent camcorder night-vision charge.</summary>
+    /// <summary>Restores a fraction of the shared camera battery for night vision and the flashlight.</summary>
     public void RechargeNightVisionBattery(float normalizedCharge)
     {
-        if (normalizedCharge <= 0f || nightVisionBatteryLifeSeconds <= 0f) return;
-        nightVisionBatteryRemainingSeconds = Mathf.Min(nightVisionBatteryLifeSeconds,
-            nightVisionBatteryRemainingSeconds + nightVisionBatteryLifeSeconds * normalizedCharge);
-        vhsOverlay?.SetNightVisionBattery(NightVisionBatteryNormalized, nightVisionLowBatteryThreshold);
+        RechargeFlashlightBattery(normalizedCharge);
     }
 
     private void SetNightVision(bool enabled)
     {
-        if (enabled && nightVisionBatteryRemainingSeconds <= 0f) return;
+        if (enabled && batteryRemainingSeconds <= 0f) return;
         if (vhsOverlay == null) vhsOverlay = FindFirstObjectByType<VhsOverlayController>();
         if (vhsOverlay != null)
         {

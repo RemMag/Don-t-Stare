@@ -170,6 +170,7 @@ public sealed partial class GameUIController : MonoBehaviour
     private Toggle staticEnabledToggle;
     private Toggle cameraShakeToggle;
     private TMP_Dropdown displayModeDropdown;
+    private Button nightVisionTintButton;
     private InputAction inventoryAction;
     private InputAction cancelAction;
     private InputAction submitAction;

@@ -804,6 +804,7 @@ MonoBehaviour:
   nightVisionActionName: NightVision
   nightVisionBatteryLifeSeconds: 180
   nightVisionLowBatteryThreshold: 0.15
+  nightVisionBatteryDrainMultiplier: 1.5
   nightVisionLightIntensity: 8
   nightVisionLightRange: 18
   nightVisionLightAngle: 125
@@ -2510,6 +2511,8 @@ MonoBehaviour:
   retroContrast: 16
   retroFilmGrain: 0
   retroVignette: 0.08
+  ambientMultiplierWithBothLightsOff: 0.28
+  ambientTransitionSpeed: 3
   orbCount: 6
   flashlightChargePerOrb: 0.18
   emergencyFlashCellCount: 1

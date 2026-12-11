@@ -31,6 +31,10 @@ public sealed class ProceduralMazeController : MonoBehaviour
     [SerializeField, Range(0f, 0.5f)] private float retroFilmGrain = 0.015f;
     [SerializeField, Range(0f, 0.7f)] private float retroVignette = 0.08f;
 
+    [Header("Camera-Dependent Maze Darkness")]
+    [SerializeField, Range(0.1f, 1f)] private float ambientMultiplierWithBothLightsOff = 0.28f;
+    [SerializeField, Min(0.1f)] private float ambientTransitionSpeed = 3f;
+
     [Header("Orb Objective")]
     [SerializeField, Range(3, 12)] private int orbCount = 6;
     [SerializeField, Range(0f, 0.5f)] private float flashlightChargePerOrb = 0.18f;
@@ -113,6 +117,7 @@ public sealed class ProceduralMazeController : MonoBehaviour
     private Material roofMaterial;
     private Transform playerTransform;
     private PlayerController playerController;
+    private PlayerVisibility playerVisibility;
     private GameManager gameManager;
     private NavMeshSurface navMeshSurface;
     private Material wallMaterial;
@@ -234,6 +239,9 @@ public sealed class ProceduralMazeController : MonoBehaviour
     {
         gameManager = GameManager.Instance;
         playerController = FindFirstObjectByType<PlayerController>();
+        playerVisibility = playerController != null
+            ? playerController.GetComponent<PlayerVisibility>()
+            : null;
         playerTransform = playerController != null ? playerController.transform : null;
         ignoreRaycastLayer = LayerMask.NameToLayer("Ignore Raycast");
         monsterPropertyBlock = new MaterialPropertyBlock();
@@ -252,6 +260,7 @@ public sealed class ProceduralMazeController : MonoBehaviour
             return;
         }
 
+        UpdateAmbientLightingForCameraEquipment();
         elapsedSeconds += Time.deltaTime;
         SpawnDueMonsterWave();
         UpdateEnvironmentalLightFlicker();
@@ -1710,6 +1719,21 @@ public sealed class ProceduralMazeController : MonoBehaviour
             glow.range = 3.2f;
             glow.shadows = LightShadows.None;
         }
+    }
+
+    /// <summary>Dims ambient maze fill only when both camera light sources are off.</summary>
+    private void UpdateAmbientLightingForCameraEquipment()
+    {
+        if (playerVisibility == null && playerController != null)
+            playerVisibility = playerController.GetComponent<PlayerVisibility>();
+
+        bool cameraLightActive = playerVisibility != null &&
+            (playerVisibility.FlashlightIsOn || playerVisibility.NightVisionIsOn);
+        float targetAmbient = cameraLightActive
+            ? 1f
+            : Mathf.Clamp01(ambientMultiplierWithBothLightsOff);
+        RenderSettings.ambientIntensity = Mathf.MoveTowards(RenderSettings.ambientIntensity,
+            targetAmbient, Time.deltaTime * ambientTransitionSpeed);
     }
 
     private bool IsTooCloseToOrb(Vector3 position)

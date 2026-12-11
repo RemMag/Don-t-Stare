@@ -203,7 +203,7 @@ public sealed partial class GameUIController
             TMP_Text[] tabLabels = new TMP_Text[labels.Length];
             RectTransform freeTabsRect = CreateRect("FREEPSX Tabs", parent).GetComponent<RectTransform>();
             LayoutElement freeTabsLayout = freeTabsRect.gameObject.AddComponent<LayoutElement>();
-            freeTabsLayout.preferredHeight = 500f;
+            freeTabsLayout.preferredHeight = 640f;
             freeTabsLayout.flexibleHeight = 1f;
             VerticalLayoutGroup freeTabsGroup = freeTabsRect.gameObject.AddComponent<VerticalLayoutGroup>();
             freeTabsGroup.spacing = 8f;
@@ -214,7 +214,9 @@ public sealed partial class GameUIController
 
             RectTransform freeBar = CreateRect("Tab Buttons", freeTabsRect).GetComponent<RectTransform>();
             LayoutElement freeBarLayout = freeBar.gameObject.AddComponent<LayoutElement>();
+            freeBarLayout.minHeight = 48f;
             freeBarLayout.preferredHeight = 48f;
+            freeBarLayout.flexibleHeight = 0f;
             HorizontalLayoutGroup barGroup = freeBar.gameObject.AddComponent<HorizontalLayoutGroup>();
             barGroup.spacing = 8f;
             barGroup.childControlWidth = true;
@@ -258,7 +260,9 @@ public sealed partial class GameUIController
                 LayoutElement buttonLayout = tabButtons[i].GetComponent<LayoutElement>();
                 buttonLayout.preferredWidth = 0f;
                 buttonLayout.flexibleWidth = 1f;
+                buttonLayout.minHeight = 48f;
                 buttonLayout.preferredHeight = 48f;
+                buttonLayout.flexibleHeight = 0f;
                 tabLabels[i] = tabButtons[i].GetComponentInChildren<TMP_Text>(true);
             }
 
@@ -270,7 +274,7 @@ public sealed partial class GameUIController
         tabsRect.name = "PSX Tabs";
         LayoutElement tabsLayout = tabsRect.GetComponent<LayoutElement>();
         if (tabsLayout == null) tabsLayout = tabsRect.gameObject.AddComponent<LayoutElement>();
-        tabsLayout.preferredHeight = 320f;
+        tabsLayout.preferredHeight = 640f;
         tabsLayout.flexibleHeight = 1f;
 
         VerticalLayoutGroup tabsGroup = tabsRect.GetComponent<VerticalLayoutGroup>();
@@ -290,6 +294,12 @@ public sealed partial class GameUIController
         if (barLayout == null) barLayout = bar.gameObject.AddComponent<LayoutElement>();
         barLayout.preferredHeight = 44f;
         barLayout.flexibleHeight = 0f;
+        HorizontalLayoutGroup themedBarGroup = bar.GetComponent<HorizontalLayoutGroup>();
+        if (themedBarGroup != null)
+        {
+            themedBarGroup.childControlHeight = false;
+            themedBarGroup.childForceExpandHeight = true;
+        }
         LayoutElement pagesLayout = pages.GetComponent<LayoutElement>();
         if (pagesLayout == null) pagesLayout = pages.gameObject.AddComponent<LayoutElement>();
         pagesLayout.minHeight = 0f;
@@ -304,6 +314,12 @@ public sealed partial class GameUIController
         for (int i = 0; i < labels.Length; i++)
         {
             PixelButton tab = bar.GetChild(i).GetComponent<PixelButton>();
+            LayoutElement tabLayout = bar.GetChild(i).GetComponent<LayoutElement>();
+            if (tabLayout == null) tabLayout = bar.GetChild(i).gameObject.AddComponent<LayoutElement>();
+            tabLayout.minHeight = 44f;
+            tabLayout.preferredHeight = 44f;
+            tabLayout.flexibleHeight = 0f;
+            tabLayout.flexibleWidth = 1f;
             if (tab != null)
             {
                 tab.name = labels[i];

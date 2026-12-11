@@ -17,6 +17,7 @@ public sealed class VhsOverlayController : MonoBehaviour
     public const string NightVisionGrainPreferenceKey = "DontStare.NightVisionGrain";
     public const string NightVisionInterferencePreferenceKey = "DontStare.NightVisionInterference";
     public const string NightVisionFlickerPreferenceKey = "DontStare.NightVisionFlicker";
+    public const string NightVisionTintPreferenceKey = "DontStare.NightVisionTintPreset";
     private const string StaticIntensityPreferenceVersionKey = "DontStare.VhsStaticIntensityVersion";
     private const int StaticIntensityPreferenceVersion = 6;
 
@@ -125,6 +126,8 @@ public sealed class VhsOverlayController : MonoBehaviour
     private float nightVisionGrain;
     private float nightVisionInterference;
     private bool nightVisionFlickerEnabled;
+    private int nightVisionTintPreset;
+    private Color nightVisionBaseTintColor;
     private float nightVisionLowBatteryThreshold = 0.15f;
     private bool originalColorAdjustmentsActive;
     private bool originalSaturationOverride;
@@ -172,6 +175,8 @@ public sealed class VhsOverlayController : MonoBehaviour
     public float DefaultStaticIntensity => settings.defaultStaticIntensity;
     public float MaximumStaticIntensity => settings.maximumStaticIntensity;
     public bool StaticEffectsEnabled => staticEffectsEnabled;
+    public int NightVisionTintPreset => nightVisionTintPreset;
+    public Color NightVisionTintColor => settings.nightVisionTintColor;
 
     /// <summary>Creates the non-interactive overlays and animated recording HUD.</summary>
     public void Build(Transform canvasRoot, Texture2D[] hudFrames, float hudFramesPerSecond,
@@ -185,6 +190,7 @@ public sealed class VhsOverlayController : MonoBehaviour
         }
 
         settings = overlaySettings ?? new PresentationSettings();
+        nightVisionBaseTintColor = settings.nightVisionTintColor;
         settings.maximumStaticIntensity = Mathf.Clamp01(settings.maximumStaticIntensity);
         settings.defaultStaticIntensity = Mathf.Clamp(
             settings.defaultStaticIntensity, 0f, settings.maximumStaticIntensity);
@@ -265,6 +271,8 @@ public sealed class VhsOverlayController : MonoBehaviour
             NightVisionInterferencePreferenceKey, settings.nightVisionInterference));
         nightVisionFlickerEnabled = PlayerPrefs.GetInt(NightVisionFlickerPreferenceKey,
             settings.nightVisionFlickerEnabled ? 1 : 0) == 1;
+        nightVisionTintPreset = Mathf.Clamp(PlayerPrefs.GetInt(NightVisionTintPreferenceKey, 0), 0, 2);
+        settings.nightVisionTintColor = GetNightVisionTintForPreset(nightVisionTintPreset);
         PlayerPrefs.SetFloat(StaticIntensityPreferenceKey, staticIntensity);
         PlayerPrefs.SetInt(StaticIntensityPreferenceVersionKey, StaticIntensityPreferenceVersion);
         PlayerPrefs.Save();
@@ -697,6 +705,29 @@ public sealed class VhsOverlayController : MonoBehaviour
         nightVisionFlickerEnabled = enabled;
         PlayerPrefs.SetInt(NightVisionFlickerPreferenceKey, enabled ? 1 : 0);
         PlayerPrefs.Save();
+    }
+
+    /// <summary>Applies and saves one of the green phosphor tints from camera settings.</summary>
+    public void SetNightVisionTintPreset(int preset)
+    {
+        nightVisionTintPreset = Mathf.Clamp(preset, 0, 2);
+        settings.nightVisionTintColor = GetNightVisionTintForPreset(nightVisionTintPreset);
+        PlayerPrefs.SetInt(NightVisionTintPreferenceKey, nightVisionTintPreset);
+        PlayerPrefs.Save();
+        ApplyNightVisionSettings();
+    }
+
+    private Color GetNightVisionTintForPreset(int preset)
+    {
+        switch (preset)
+        {
+            case 1:
+                return Color.Lerp(nightVisionBaseTintColor, new Color(0.015f, 0.32f, 0.055f, 1f), 0.48f);
+            case 2:
+                return Color.Lerp(nightVisionBaseTintColor, new Color(0.56f, 1f, 0.66f, 1f), 0.42f);
+            default:
+                return nightVisionBaseTintColor;
+        }
     }
 
     private void ApplyNightVisionSettings()

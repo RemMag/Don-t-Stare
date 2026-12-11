@@ -655,13 +655,13 @@ public sealed partial class GameUIController
         if (FreePsxUiEnabled && slider.fillRect == null)
         {
             sliderRect.anchorMin = sliderRect.anchorMax = new Vector2(0.5f, 0.5f);
-            sliderRect.sizeDelta = new Vector2(560f, 38f);
+            sliderRect.sizeDelta = new Vector2(560f, 52f);
             GameObject trackObject = CreateRect("Slider Track", sliderRect);
             RectTransform trackRect = trackObject.GetComponent<RectTransform>();
             trackRect.anchorMin = Vector2.zero;
             trackRect.anchorMax = Vector2.one;
-            trackRect.offsetMin = new Vector2(8f, 12f);
-            trackRect.offsetMax = new Vector2(-8f, -12f);
+            trackRect.offsetMin = new Vector2(8f, 19f);
+            trackRect.offsetMax = new Vector2(-8f, -19f);
             Image track = trackObject.AddComponent<Image>();
             track.color = new Color(0.08f, 0.06f, 0.055f, 0.96f);
             slider.targetGraphic = track;
@@ -670,8 +670,8 @@ public sealed partial class GameUIController
             RectTransform fillAreaRect = fillAreaObject.GetComponent<RectTransform>();
             fillAreaRect.anchorMin = Vector2.zero;
             fillAreaRect.anchorMax = Vector2.one;
-            fillAreaRect.offsetMin = new Vector2(8f, 12f);
-            fillAreaRect.offsetMax = new Vector2(-8f, -12f);
+            fillAreaRect.offsetMin = new Vector2(8f, 19f);
+            fillAreaRect.offsetMax = new Vector2(-8f, -19f);
             GameObject fillObject = CreateRect("Slider Fill", fillAreaRect);
             RectTransform fillRect = fillObject.GetComponent<RectTransform>();
             fillRect.anchorMin = Vector2.zero;
@@ -685,7 +685,7 @@ public sealed partial class GameUIController
 
             GameObject handleObject = CreateRect("Slider Handle", sliderRect);
             RectTransform handleRect = handleObject.GetComponent<RectTransform>();
-            handleRect.sizeDelta = new Vector2(24f, 38f);
+            handleRect.sizeDelta = new Vector2(30f, 50f);
             Image handle = handleObject.AddComponent<Image>();
             handle.color = new Color(0.83f, 0.78f, 0.65f, 1f);
             handle.raycastTarget = true;
@@ -693,8 +693,8 @@ public sealed partial class GameUIController
         }
         LayoutElement layout = sliderRect.GetComponent<LayoutElement>();
         if (layout == null) layout = sliderRect.gameObject.AddComponent<LayoutElement>();
-        layout.preferredHeight = 28f;
-        layout.preferredWidth = 300f;
+        layout.preferredHeight = 52f;
+        layout.preferredWidth = 600f;
         if (!withHandle) slider.interactable = false;
         if (onChanged != null)
         {
